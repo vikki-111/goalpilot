@@ -163,6 +163,8 @@ public class GoalService {
         }
         if (patch.description() != null) {
             goal.setDescription(patch.description());
+        } else if (Boolean.TRUE.equals(patch.clearDescription())) {
+            goal.setDescription(null);
         }
         if (patch.weightage() != null) {
             if (patch.weightage().signum() < 0 || patch.weightage().compareTo(new BigDecimal("100")) > 0) {

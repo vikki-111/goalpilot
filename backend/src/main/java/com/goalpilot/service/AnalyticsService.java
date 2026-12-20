@@ -98,22 +98,20 @@ public class AnalyticsService {
 
     @Transactional(readOnly = true)
     public List<ManagerEffectiveness> managerEffectiveness() {
+        UUID cycleId = activeCycleId();
+        // One pass over the cycle's achievements, grouped by each employee's manager.
+        Map<UUID, List<Achievement>> byManager = new HashMap<>();
+        for (Achievement a : achievements.findAllForCycle(cycleId)) {
+            Profile employee = a.getGoal().getSheet().getEmployee();
+            if (employee.getManager() == null) continue;
+            byManager.computeIfAbsent(employee.getManager().getId(), k -> new ArrayList<>()).add(a);
+        }
+
         List<ManagerEffectiveness> result = new ArrayList<>();
         for (Profile manager : profiles.findByRole(UserRole.manager)) {
-            List<UUID> reportIds = profiles.findByManagerId(manager.getId()).stream().map(Profile::getId).toList();
-            if (reportIds.isEmpty()) continue;
-            List<UUID> sheetIds = sheets.findByEmployeeIdInAndStatusIn(reportIds,
-                            List.of(GoalStatus.approved)).stream()
-                    .map(GoalSheet::getId).toList();
-            if (sheetIds.isEmpty()) {
-                result.add(new ManagerEffectiveness(manager.getFullName(), 0, 0, 0));
-                continue;
-            }
-            List<UUID> goalIds = goals.findBySheetIdInOrderBySortOrder(sheetIds).stream()
-                    .map(Goal::getId).toList();
-            List<Achievement> results = goalIds.isEmpty() ? List.of() : achievements.findByGoalIdIn(goalIds);
-            int completed = (int) results.stream().filter(a -> a.getStatus() == CheckinStatus.completed).count();
-            int total = results.size();
+            List<Achievement> rows = byManager.getOrDefault(manager.getId(), List.of());
+            int completed = (int) rows.stream().filter(a -> a.getStatus() == CheckinStatus.completed).count();
+            int total = rows.size();
             result.add(new ManagerEffectiveness(manager.getFullName(),
                     total == 0 ? 0 : Math.round(completed * 100f / total), completed, total));
         }

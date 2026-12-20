@@ -27,12 +27,7 @@ export function Reports() {
 
   const { data: reportData, isLoading } = useQuery({
     queryKey: ['achievement-report', cycle?.id],
-    queryFn: async () => {
-      const rows = await endpoints.reports.goalRows(cycle!.id);
-      return filterDepartment === 'all'
-        ? rows
-        : rows.filter((row) => row.department === filterDepartment);
-    },
+    queryFn: () => endpoints.reports.goalRows(cycle!.id),
     enabled: !!cycle,
   });
 
@@ -42,6 +37,7 @@ export function Reports() {
   });
 
   const filteredData = reportData?.filter((row) => {
+    if (filterDepartment !== 'all' && row.department !== filterDepartment) return false;
     if (filterQuarter !== 'all') {
       const scoreKey = `${filterQuarter.toLowerCase()}Score` as keyof ReportRow;
       if (row[scoreKey] === null) return false;

@@ -119,23 +119,30 @@ public class DashboardService {
     @Transactional(readOnly = true)
     public List<TeamSummary> teamSummary(CurrentUser actor, UUID cycleId, Quarter quarter) {
         security.assertManagerOrAdmin(actor);
-        List<Profile> employees = visibleEmployees(actor);
+        Set<UUID> visible = Set.copyOf(visibleEmployeeIds(actor));
+        if (visible.isEmpty()) return List.of();
+
+        // Two queries total: all cycle goals, and all cycle achievements for those goals.
+        List<Goal> cycleGoals = goals.findAllForCycle(cycleId).stream()
+                .filter(g -> visible.contains(g.getSheet().getEmployee().getId()))
+                .toList();
+        Map<UUID, Integer> goalCounts = new HashMap<>();
+        for (Goal g : cycleGoals) {
+            goalCounts.merge(g.getSheet().getEmployee().getId(), 1, Integer::sum);
+        }
+        Map<UUID, List<Achievement>> byEmployee = achievements.findAllForCycle(cycleId).stream()
+                .filter(a -> a.getQuarter() == quarter)
+                .collect(java.util.stream.Collectors.groupingBy(
+                        a -> a.getGoal().getSheet().getEmployee().getId()));
+
         List<TeamSummary> result = new ArrayList<>();
-        for (Profile employee : employees) {
-            List<Goal> employeeGoals = goalsFor(employee, cycleId);
-            if (employeeGoals.isEmpty()) continue;
-            List<UUID> goalIds = employeeGoals.stream().map(Goal::getId).toList();
-            List<Achievement> found = achievements.findByGoalIdIn(goalIds).stream()
-                    .filter(a -> a.getQuarter() == quarter && a.getCycle() != null
-                            && a.getCycle().getId().equals(cycleId))
-                    .toList();
+        for (Profile employee : profiles.findAllById(visible)) {
+            Integer goalCount = goalCounts.get(employee.getId());
+            if (goalCount == null) continue;
+            List<Achievement> found = byEmployee.getOrDefault(employee.getId(), List.of());
             int submitted = (int) found.stream().filter(a -> a.getSubmittedAt() != null).count();
-            List<BigDecimal> scores = found.stream().map(Achievement::getScore).filter(Objects::nonNull).toList();
-            Integer avg = scores.isEmpty() ? null
-                    : scores.stream().reduce(BigDecimal.ZERO, BigDecimal::add)
-                            .divide(BigDecimal.valueOf(scores.size()), 0, RoundingMode.HALF_UP).intValue();
             result.add(new TeamSummary(employee.getId(), employee.getFullName(), employee.getDepartment(),
-                    quarter.name(), submitted, goalIds.size(), avg));
+                    quarter.name(), submitted, goalCount, averageScore(found)));
         }
         return result;
     }
@@ -149,28 +156,36 @@ public class DashboardService {
                     d -> new ArrayList<>()).add(employee);
         }
 
+        // One achievements query for the whole cycle, grouped in memory by department.
+        List<Achievement> cycleAchievements = achievements.findAllForCycle(cycleId).stream()
+                .filter(a -> a.getQuarter() == quarter)
+                .toList();
+
         List<DepartmentSummary> result = new ArrayList<>();
         for (var entry : byDept.entrySet()) {
-            List<BigDecimal> scores = new ArrayList<>();
-            Set<UUID> submittedEmployees = new HashSet<>();
-            for (Profile employee : entry.getValue()) {
-                List<UUID> goalIds = goalsFor(employee, cycleId).stream().map(Goal::getId).toList();
-                if (goalIds.isEmpty()) continue;
-                for (Achievement a : achievements.findByGoalIdIn(goalIds)) {
-                    if (a.getQuarter() != quarter || a.getCycle() == null
-                            || !a.getCycle().getId().equals(cycleId)) continue;
-                    if (a.getScore() != null) scores.add(a.getScore());
-                    if (a.getSubmittedAt() != null) submittedEmployees.add(employee.getId());
-                }
-            }
-            Integer avg = scores.isEmpty() ? null
-                    : scores.stream().reduce(BigDecimal.ZERO, BigDecimal::add)
-                            .divide(BigDecimal.valueOf(scores.size()), 0, RoundingMode.HALF_UP).intValue();
+            Set<UUID> memberIds = entry.getValue().stream().map(Profile::getId)
+                    .collect(java.util.stream.Collectors.toSet());
+            List<Achievement> found = cycleAchievements.stream()
+                    .filter(a -> memberIds.contains(a.getGoal().getSheet().getEmployee().getId()))
+                    .toList();
+            Set<UUID> submittedEmployees = found.stream()
+                    .filter(a -> a.getSubmittedAt() != null)
+                    .map(a -> a.getGoal().getSheet().getEmployee().getId())
+                    .collect(java.util.stream.Collectors.toSet());
             int pct = entry.getValue().isEmpty() ? 0
                     : Math.round(submittedEmployees.size() * 100f / entry.getValue().size());
-            result.add(new DepartmentSummary(entry.getKey(), entry.getValue().size(), avg, pct));
+            result.add(new DepartmentSummary(entry.getKey(), entry.getValue().size(),
+                    averageScore(found), pct));
         }
         return result;
+    }
+
+    /** One BigDecimal average instead of the per-method copies. */
+    private static Integer averageScore(List<Achievement> rows) {
+        List<BigDecimal> scores = rows.stream().map(Achievement::getScore).filter(Objects::nonNull).toList();
+        return scores.isEmpty() ? null
+                : scores.stream().reduce(BigDecimal.ZERO, BigDecimal::add)
+                        .divide(BigDecimal.valueOf(scores.size()), 0, RoundingMode.HALF_UP).intValue();
     }
 
     @Transactional(readOnly = true)
@@ -209,12 +224,6 @@ public class DashboardService {
 
         return new CheckinDetail(employee.getId(), employee.getFullName(), employee.getDepartment(),
                 sheet.getId(), sheet.getStatus().name(), rows);
-    }
-
-    private List<Goal> goalsFor(Profile employee, UUID cycleId) {
-        return sheets.findByEmployeeIdAndCycleId(employee.getId(), cycleId)
-                .map(sheet -> goals.findBySheetIdOrderBySortOrder(sheet.getId()))
-                .orElse(List.of());
     }
 
     private List<Profile> visibleEmployees(CurrentUser actor) {

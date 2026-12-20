@@ -87,7 +87,7 @@ public class SecurityService {
 
     /**
      * Privilege-escalation gate (fix #1): role and manager_id are admin-only changes.
-     * Mirrors the database trigger in supabase/schema.sql.
+     * This is the authoritative rule; the legacy Supabase trigger is not applied.
      */
     public void assertCanChangePrivilegedProfileFields(CurrentUser user,
                                                        UserRole newRole,

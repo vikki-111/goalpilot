@@ -49,9 +49,11 @@ export function OrgManager() {
   const updateProfile = useMutation({
     mutationFn: async ({ id, department, role, manager_id }: { id: string; department: string; role: UserRole; manager_id: string | null }) => {
       await endpoints.profiles.update(id, {
-        department: department || null,
+        department: department || undefined,
+        clearDepartment: !department,
         role,
-        managerId: manager_id,
+        managerId: manager_id ?? undefined,
+        clearManager: !manager_id,
       });
     },
     onSuccess: () => {

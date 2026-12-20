@@ -7,11 +7,9 @@ import com.goalpilot.service.ProfileService;
 import com.goalpilot.web.dto.Dtos.LoginRequest;
 import com.goalpilot.web.dto.Dtos.LoginResponse;
 import com.goalpilot.web.dto.Dtos.ProfileDto;
-import com.goalpilot.web.dto.Requests.DepartmentRequest;
 import com.goalpilot.web.dto.Requests.ProfilePatch;
 import jakarta.validation.Valid;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
 
@@ -68,17 +66,4 @@ public class AuthController {
         return profiles.update(actor, id, patch);
     }
 
-    /**
-     * Department rename/removal helpers used by the org manager. The old client code
-     * updated an arbitrary profile row; the server makes it an explicit admin operation.
-     */
-    @PostMapping("/profiles/departments/assign")
-    public void assignDepartment(@RequestBody DepartmentRequest body) {
-        profiles.assignDepartment(security.requireUser(), body.department());
-    }
-
-    @PostMapping("/profiles/departments/remove")
-    public void removeDepartment(@RequestBody DepartmentRequest body) {
-        profiles.clearDepartment(security.requireUser(), body.department());
-    }
 }

@@ -9,7 +9,9 @@ import com.goalpilot.web.dto.Dtos.EscalationRuleDto;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -120,8 +122,11 @@ public class EscalationService {
                     int level = level(rule.getThresholdDays(),
                             opens.atStartOfDay().toInstant(java.time.ZoneOffset.UTC), now);
                     if (level == 0) continue;
+                    Set<UUID> submitted = new HashSet<>(achievements.findEmployeesWithSubmitted(
+                            profiles.findByRole(UserRole.employee).stream().map(Profile::getId).toList(),
+                            currentQuarter, cycle.getId()));
                     for (Profile employee : profiles.findByRole(UserRole.employee)) {
-                        if (hasSubmittedAchievement(employee, currentQuarter, cycle)) continue;
+                        if (submitted.contains(employee.getId())) continue;
                         Outcome o = upsert(rule, employee, employee.getManager(), cycle, currentQuarter, level);
                         created += o.created ? 1 : 0;
                         updated += o.updated ? 1 : 0;
@@ -131,14 +136,6 @@ public class EscalationService {
             }
         }
         return new ScanResult(created, updated);
-    }
-
-    /**
-     * Fix #6: achievements has no employee_id. Resolve the employee through
-     * achievements -> goals -> goal_sheets instead of querying a phantom column.
-     */
-    private boolean hasSubmittedAchievement(Profile employee, Quarter quarter, Cycle cycle) {
-        return achievements.countSubmittedForEmployee(employee.getId(), quarter, cycle.getId()) > 0;
     }
 
     private Outcome upsert(EscalationRule rule, Profile employee, Profile manager, Cycle cycle,

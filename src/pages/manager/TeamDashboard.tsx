@@ -20,7 +20,6 @@ const STATUS_COLORS: Record<string, string> = {
   submitted: 'bg-blue-100 text-blue-700',
   approved: 'bg-green-100 text-green-700',
   returned: 'bg-amber-100 text-amber-700',
-  locked: 'bg-green-100 text-green-700',
 };
 
 function scoreBarColor(score: number | null): string {

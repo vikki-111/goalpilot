@@ -78,45 +78,26 @@ public class ProfileService {
         UserRole newRole = patch.role() == null ? target.getRole() : patch.role();
         security.assertCanChangePrivilegedProfileFields(actor, newRole, patch.managerId(), target);
 
-        if (patch.fullName() != null && self) {
+        if (self && patch.fullName() != null) {
             target.setFullName(patch.fullName());
         }
         if (patch.department() != null) {
             target.setDepartment(patch.department());
+        } else if (Boolean.TRUE.equals(patch.clearDepartment())) {
+            target.setDepartment(null);
         }
         if (newRole != target.getRole()) {
             target.setRole(newRole);
         }
         if (patch.managerId() != null) {
             target.setManager(profiles.findById(patch.managerId())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Manager not found")));
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST, "Manager not found")));
+        } else if (Boolean.TRUE.equals(patch.clearManager())) {
+            target.setManager(null);
         }
 
         return ProfileDto.of(profiles.save(target));
     }
 
-    /** Assigns a department label to the first profile that has none (org manager helper). */
-    @Transactional
-    public void assignDepartment(CurrentUser actor, String department) {
-        security.assertAdmin(actor);
-        profiles.findAllWithManager().stream()
-                .filter(p -> p.getDepartment() == null)
-                .findFirst()
-                .ifPresent(p -> {
-                    p.setDepartment(department);
-                    profiles.save(p);
-                });
-    }
-
-    /** Clears a department label from every profile that uses it. */
-    @Transactional
-    public void clearDepartment(CurrentUser actor, String department) {
-        security.assertAdmin(actor);
-        profiles.findAllWithManager().stream()
-                .filter(p -> department.equals(p.getDepartment()))
-                .forEach(p -> {
-                    p.setDepartment(null);
-                    profiles.save(p);
-                });
-    }
 }

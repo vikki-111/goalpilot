@@ -116,10 +116,6 @@ export const endpoints = {
         role: patch.role,
         managerId: patch.managerId ?? patch.manager_id,
       })),
-    assignDepartment: async (department: string | null) =>
-      api.post<void>('/api/profiles/departments/assign', { department }),
-    removeDepartment: async (department: string) =>
-      api.post<void>('/api/profiles/departments/remove', { department }),
   },
 
   cycles: {

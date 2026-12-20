@@ -7,32 +7,37 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.UUID;
 
 /**
  * Request contracts. These replace the {@code Map<String,Object>} + String-coercion
- * parsing that the controllers used to do: types are explicit, validation is declarative,
+ * parsing the controllers used to do: types are explicit, validation is declarative,
  * and a malformed payload yields a 400 instead of a 500.
  */
 public final class Requests {
 
     private Requests() {}
 
+    /**
+     * Partial goal update. Null fields are unchanged; clearing an optional value is
+     * explicit (clearDescription) because the wire cannot distinguish absent from null.
+     */
     public record GoalRequest(
-            @NotBlank String title,
+            String title,
             String description,
-            @NotNull UomType uomType,
+            UomType uomType,
             BigDecimal targetValue,
             LocalDate targetDate,
-            @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal weightage,
+            @DecimalMin("0") @DecimalMax("100") BigDecimal weightage,
             Boolean shared,
             Boolean readonlyTitle,
             Integer sortOrder,
-            java.util.UUID thrustAreaId) {}
+            UUID thrustAreaId,
+            Boolean clearDescription) {}
 
-    /** Replace-all payload for a sheet, plus the single-goal create/bulk wrapper. */
-    /** Optional fields are boxed so a minimal payload validates; defaults applied in the service. */
+    /** One goal row for create/bulk/replace; optional fields are defaulted in the service. */
     public record GoalRowRequest(
-            java.util.UUID sheetId,
+            UUID sheetId,
             @NotBlank String title,
             String description,
             @NotNull UomType uomType,
@@ -42,7 +47,7 @@ public final class Requests {
             Boolean shared,
             Boolean readonlyTitle,
             Integer sortOrder,
-            java.util.UUID thrustAreaId) {}
+            UUID thrustAreaId) {}
 
     public record AchievementRequest(
             BigDecimal actualValue,
@@ -51,11 +56,17 @@ public final class Requests {
             BigDecimal score,
             String employeeNote) {}
 
+    /**
+     * Partial profile update. Role and manager_id changes are admin-only (checked in the
+     * service). Clearing a nullable value is explicit via clearManager/clearDepartment.
+     */
     public record ProfilePatch(
             String fullName,
             String department,
             com.goalpilot.domain.UserRole role,
-            java.util.UUID managerId) {}
+            UUID managerId,
+            Boolean clearManager,
+            Boolean clearDepartment) {}
 
     public record CycleRequest(
             String label,
@@ -69,11 +80,9 @@ public final class Requests {
 
     public record EscalationRulePatch(Integer thresholdDays, Boolean isActive) {}
 
-    public record SheetRequest(@NotNull java.util.UUID employeeId, @NotNull java.util.UUID cycleId) {}
+    public record SheetRequest(@NotNull UUID employeeId, @NotNull UUID cycleId) {}
 
     public record CommentRequest(@NotBlank String comment) {}
-
-    public record DepartmentRequest(String department) {}
 
     public record ReturnRequest(@NotBlank String comment) {}
 }
