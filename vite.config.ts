@@ -11,4 +11,21 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    // Split stable vendor code from app code so a UI change does not re-download
+    // React/router/query. Route-level chunks are produced by React.lazy in App.tsx.
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('react-router') || id.includes('/react-dom/') || id.includes('/react/')) {
+              return 'react';
+            }
+            if (id.includes('@tanstack')) return 'query';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
 })
