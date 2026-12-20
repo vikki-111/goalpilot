@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: goalpilot-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:55432/goalpilot}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${PORT:8090}
+  error:
+    include-message: always
+    include-binding-errors: never
+
+goalpilot:
+  jwt:
+    # Override in production with GOP_JWT_SECRET (>= 32 chars).
+    secret: ${GOP_JWT_SECRET:dev-only-secret-change-me-please-0123456789abcdef}
+    ttl-hours: 8
+  cors:
+    allowed-origins: ${GOP_CORS_ORIGINS:http://localhost:5173,http://localhost:4173}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

@@ -9,6 +9,11 @@ dist/
 dist-ssr/
 build/
 
+# Java / Spring Boot backend
+backend/target/
+backend/.mvn/
+*.class
+
 # Environment files
 .env*
 !.env.example
