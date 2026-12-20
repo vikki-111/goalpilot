@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { endpoints } from '@/lib/endpoints';
 import { useActiveCycle } from '@/hooks/useGoalSheet';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -36,120 +36,20 @@ export function AdminCheckins() {
   const { data: rows, isLoading } = useQuery({
     queryKey: ['admin-checkins', cycle?.id, filterDepartment, filterManager, filterQuarter],
     queryFn: async () => {
-      const { data: goals, error } = await supabase
-        .from('goals')
-        .select(`
-          *,
-          thrust_areas(name),
-          goal_sheets!inner(
-            status,
-            employee_id,
-            profiles!goal_sheets_employee_id_fkey(full_name, department, manager_id)
-          )
-        `);
-
-      if (error) throw error;
-
-      const approvedGoals = (goals ?? []).filter((g: Record<string, unknown>) => {
-        const gs = g.goal_sheets as Record<string, unknown> | null;
-        return gs?.status === 'approved' || gs?.status === 'locked';
-      });
-
-      const results: CheckinRow[] = [];
-
-      for (const goal of approvedGoals) {
-        const gs = goal.goal_sheets as Record<string, unknown> | null;
-        const profiles = gs?.profiles as Record<string, unknown> | null;
-        if (!profiles) continue;
-
-        const managerId = profiles.manager_id as string | null;
-        let managerName = '—';
-        if (managerId) {
-          const { data: mgr } = await supabase
-            .from('profiles')
-            .select('full_name')
-            .eq('id', managerId)
-            .single();
-          managerName = (mgr as { full_name: string } | null)?.full_name ?? '—';
-        }
-
-        const targetDisplay = goal.uom_type === 'timeline'
-          ? (goal.target_date?.toString() ?? '—')
-          : goal.uom_type === 'zero'
-            ? '0'
-            : (goal.target_value?.toString() ?? '—');
-
-        const { data: achievements } = await supabase
-          .from('achievements')
-          .select('*')
-          .eq('goal_id', goal.id)
-          .eq('cycle_id', cycle?.id ?? '');
-
-        if (achievements && achievements.length > 0) {
-          for (const ach of achievements) {
-            const actualDisplay = goal.uom_type === 'timeline'
-              ? (ach.actual_date?.toString() ?? '—')
-              : (ach.actual_value?.toString() ?? '—');
-
-            results.push({
-              employee: profiles.full_name as string,
-              manager: managerName,
-              department: (profiles.department as string) ?? '—',
-              quarter: ach.quarter as Quarter,
-              goal: goal.title as string,
-              uom: goal.uom_type as string,
-              target: targetDisplay,
-              actual: actualDisplay,
-              score: ach.score as number | null,
-              status: ach.status as string,
-            });
-          }
-        } else {
-          for (const q of QUARTERS) {
-            results.push({
-              employee: profiles.full_name as string,
-              manager: managerName,
-              department: (profiles.department as string) ?? '—',
-              quarter: q,
-              goal: goal.title as string,
-              uom: goal.uom_type as string,
-              target: targetDisplay,
-              actual: '—',
-              score: null,
-              status: 'not_started',
-            });
-          }
-        }
-      }
-
-      return results;
+      const rows = await endpoints.reports.checkinRows(cycle!.id);
+      return rows as unknown as CheckinRow[];
     },
     enabled: !!cycle,
   });
 
   const { data: departments } = useQuery({
     queryKey: ['admin-checkin-departments'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('department')
-        .not('department', 'is', null)
-        .eq('role', 'employee');
-      if (error) throw error;
-      return [...new Set((data ?? []).map((d) => d.department))] as string[];
-    },
+    queryFn: () => endpoints.reports.departments(),
   });
 
   const { data: managers } = useQuery({
     queryKey: ['admin-checkin-managers'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('full_name')
-        .eq('role', 'manager');
-      if (error) throw error;
-      return (data ?? []).map((m) => m.full_name as string);
-    },
+    queryFn: async () => (await endpoints.profiles.managers()).map((m) => m.full_name),
   });
 
   const filteredRows = useMemo(() => {

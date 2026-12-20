@@ -19,6 +19,7 @@ public class Achievement {
     private Goal goal;
 
     @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.NAMED_ENUM)
     @Column(nullable = false)
     private Quarter quarter;
 
@@ -32,6 +33,7 @@ public class Achievement {
     private LocalDate actualDate;
 
     @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.NAMED_ENUM)
     private CheckinStatus status = CheckinStatus.not_started;
 
     private BigDecimal score;

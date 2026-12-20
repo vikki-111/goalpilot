@@ -1,24 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
-import type { Achievement, CheckinComment, Quarter } from '@/types';
+import { endpoints } from '@/lib/endpoints';
+import type { Achievement, Quarter } from '@/types';
 
-export function useAchievements(goalId: string, quarter: Quarter, cycleId: string) {
-  return useQuery({
-    queryKey: ['achievements', goalId, quarter, cycleId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('achievements')
-        .select('*')
-        .eq('goal_id', goalId)
-        .eq('quarter', quarter)
-        .eq('cycle_id', cycleId)
-        .single();
-      if (error && (error as { code?: string }).code !== 'PGRST116') throw error;
-      return data as Achievement | null;
-    },
-    enabled: !!goalId && !!quarter && !!cycleId,
-  });
-}
+/**
+ * Achievements are addressed by (employee, quarter, cycle) on the server; the previous
+ * per-goal client queries are gone.
+ */
 
 export function useUpsertAchievement() {
   const queryClient = useQueryClient();
@@ -42,53 +29,16 @@ export function useUpsertAchievement() {
       status: Achievement['status'];
       employeeNote: string | null;
       score: number | null;
-    }) => {
-      const { data: existing } = await supabase
-        .from('achievements')
-        .select('id')
-        .eq('goal_id', goalId)
-        .eq('quarter', quarter)
-        .eq('cycle_id', cycleId)
-        .single();
-
-      if (existing) {
-        const { data, error } = await supabase
-          .from('achievements')
-          .update({
-            actual_value: actualValue,
-            actual_date: actualDate,
-            status,
-            employee_note: employeeNote,
-            score,
-            submitted_at: new Date().toISOString(),
-          })
-          .eq('id', (existing as Achievement).id)
-          .select()
-          .single();
-        if (error) throw error;
-        return data as Achievement;
-      }
-
-      const { data, error } = await supabase
-        .from('achievements')
-        .insert({
-          goal_id: goalId,
-          quarter,
-          cycle_id: cycleId,
-          actual_value: actualValue,
-          actual_date: actualDate,
-          status,
-          employee_note: employeeNote,
-          score,
-          submitted_at: new Date().toISOString(),
-        })
-        .select()
-        .single();
-      if (error) throw error;
-      return data as Achievement;
-    },
+    }) => endpoints.achievements.upsert(goalId, quarter, cycleId, {
+      actualValue,
+      actualDate,
+      status,
+      employeeNote,
+      score,
+    }),
     onSuccess: (_, { goalId, quarter, cycleId }) => {
       queryClient.invalidateQueries({ queryKey: ['achievements', goalId, quarter, cycleId] });
+      queryClient.invalidateQueries({ queryKey: ['employee-achievements'] });
     },
   });
 }
@@ -96,15 +46,7 @@ export function useUpsertAchievement() {
 export function useCheckinComments(achievementId: string) {
   return useQuery({
     queryKey: ['checkin-comments', achievementId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('checkin_comments')
-        .select('*, profiles(full_name)')
-        .eq('achievement_id', achievementId)
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as (CheckinComment & { profiles: { full_name: string } | null })[];
-    },
+    queryFn: () => endpoints.achievements.comments(achievementId),
     enabled: !!achievementId,
   });
 }
@@ -113,51 +55,29 @@ export function useAddCheckinComment() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({
-      achievementId,
-      managerId,
-      comment,
-    }: {
+    mutationFn: async ({ achievementId, comment }: {
       achievementId: string;
-      managerId: string;
       comment: string;
-    }) => {
-      const { data, error } = await supabase
-        .from('checkin_comments')
-        .insert({
-          achievement_id: achievementId,
-          manager_id: managerId,
-          comment,
-        })
-        .select()
-        .single();
-      if (error) throw error;
-      return data as CheckinComment;
-    },
+      managerId?: string;
+    }) => endpoints.achievements.addComment(achievementId, comment),
     onSuccess: (_, { achievementId }) => {
       queryClient.invalidateQueries({ queryKey: ['checkin-comments', achievementId] });
     },
   });
 }
 
+/** All achievements for an employee in a cycle, across quarters. */
 export function useEmployeeAchievements(employeeId: string, cycleId: string) {
   return useQuery({
     queryKey: ['employee-achievements', employeeId, cycleId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('achievements')
-        .select(`
-          *,
-          goals!inner(
-            *,
-            goal_sheets!inner(employee_id)
-          )
-        `)
-        .eq('cycle_id', cycleId)
-        .eq('goals.goal_sheets.employee_id', employeeId);
-      if (error) throw error;
-      return (data ?? []) as Achievement[];
+      const quarters: Quarter[] = ['Q1', 'Q2', 'Q3', 'Q4'];
+      const batches = await Promise.all(
+        quarters.map((quarter) => endpoints.achievements.forEmployee(employeeId, quarter, cycleId)),
+      );
+      return batches.flat() as Achievement[];
     },
     enabled: !!employeeId && !!cycleId,
   });
 }
+

@@ -1,11 +1,9 @@
 package com.goalpilot.domain;
 
-import tools.jackson.databind.JsonNode;
 import jakarta.persistence.*;
+import org.hibernate.annotations.ColumnTransformer;
 import java.time.Instant;
 import java.util.UUID;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "audit_log")
@@ -28,13 +26,18 @@ public class AuditLog {
     @Column(nullable = false)
     private String action;
 
-    @JdbcTypeCode(SqlTypes.JSON)
+    /**
+     * JSON snapshots are stored as text and cast to jsonb by the database column.
+     * Keeping them as String avoids coupling the entity to a particular Jackson tree
+     * type (the JSON mapper and the web layer can use different Jackson majors).
+     */
     @Column(name = "before_state", columnDefinition = "jsonb")
-    private JsonNode beforeState;
+    @ColumnTransformer(write = "?::jsonb")
+    private String beforeState;
 
-    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "after_state", columnDefinition = "jsonb")
-    private JsonNode afterState;
+    @ColumnTransformer(write = "?::jsonb")
+    private String afterState;
 
     @Column(name = "created_at")
     private Instant createdAt = Instant.now();
@@ -42,7 +45,7 @@ public class AuditLog {
     protected AuditLog() {}
 
     public AuditLog(Profile actor, String entityType, UUID entityId, String action,
-                    JsonNode beforeState, JsonNode afterState) {
+                    String beforeState, String afterState) {
         this.actor = actor;
         this.entityType = entityType;
         this.entityId = entityId;
@@ -56,7 +59,7 @@ public class AuditLog {
     public String getEntityType() { return entityType; }
     public UUID getEntityId() { return entityId; }
     public String getAction() { return action; }
-    public JsonNode getBeforeState() { return beforeState; }
-    public JsonNode getAfterState() { return afterState; }
+    public String getBeforeState() { return beforeState; }
+    public String getAfterState() { return afterState; }
     public Instant getCreatedAt() { return createdAt; }
 }

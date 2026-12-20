@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { endpoints } from '@/lib/endpoints';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -10,7 +10,7 @@ import { ScrollText } from 'lucide-react';
 import type { AuditLog } from '@/types';
 
 interface AuditLogWithMeta extends AuditLog {
-  profiles: { full_name: string } | null;
+  actor_name: string | null;
   entityName?: string | null;
 }
 
@@ -59,44 +59,10 @@ export function AuditLog() {
   const { data: logs, isLoading } = useQuery({
     queryKey: ['audit-log', filterEntityType],
     queryFn: async () => {
-      let query = supabase
-        .from('audit_log')
-        .select(`
-          *,
-          profiles(full_name)
-        `)
-        .order('created_at', { ascending: false });
-
-      if (filterEntityType !== 'all') {
-        query = query.eq('entity_type', filterEntityType);
-      }
-
-      const { data, error } = await query;
-      if (error) throw error;
-
-      const enriched: AuditLogWithMeta[] = (data ?? []) as AuditLogWithMeta[];
-
-      for (const log of enriched) {
-        if (log.entity_type === 'goal_sheets') {
-          const { data: sheet } = await supabase
-            .from('goal_sheets')
-            .select('employee_id')
-            .eq('id', log.entity_id)
-            .single();
-
-          if (sheet) {
-            const { data: emp } = await supabase
-              .from('profiles')
-              .select('full_name')
-              .eq('id', (sheet as { employee_id: string }).employee_id)
-              .single();
-
-            log.entityName = (emp as { full_name: string } | null)?.full_name ?? null;
-          }
-        }
-      }
-
-      return enriched;
+      const logs = await endpoints.auditLog.recent();
+      return logs.filter(
+        (log) => filterEntityType === 'all' || log.entity_type === filterEntityType,
+      ) as unknown as AuditLogWithMeta[];
     },
   });
 
@@ -174,7 +140,7 @@ export function AuditLog() {
                       <TableCell className="text-xs whitespace-nowrap">
                         {new Date(log.created_at).toLocaleString()}
                       </TableCell>
-                      <TableCell>{log.profiles?.full_name ?? 'System'}</TableCell>
+                      <TableCell>{log.actor_name ?? 'System'}</TableCell>
                       <TableCell>
                         <div className="text-xs">
                           <span className="font-medium">{log.entity_type}</span>

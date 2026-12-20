@@ -27,6 +27,7 @@ public class Goal {
     private String description;
 
     @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.NAMED_ENUM)
     @Column(name = "uom_type", nullable = false)
     private UomType uomType;
 

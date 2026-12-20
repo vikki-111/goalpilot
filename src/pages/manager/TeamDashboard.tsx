@@ -99,8 +99,8 @@ export function TeamDashboard() {
                 {pendingApprovals.map((sheet) => (
                   <div key={sheet.id} className="flex items-center justify-between">
                     <div>
-                      <p className="text-sm font-medium">{sheet.profiles.full_name}</p>
-                      <p className="text-xs text-muted-foreground">{sheet.profiles.department}</p>
+                      <p className="text-sm font-medium">{sheet.employee_name}</p>
+                      <p className="text-xs text-muted-foreground">{sheet.department}</p>
                     </div>
                     <Button size="sm" onClick={() => navigate(`/manager/approvals/${sheet.id}`)}>
                       Review <ArrowRight className="ml-1 h-3 w-3" />
@@ -170,8 +170,8 @@ export function TeamDashboard() {
               <TableBody>
                 {sheets?.map((sheet) => (
                   <TableRow key={sheet.id}>
-                    <TableCell className="font-medium">{sheet.profiles.full_name}</TableCell>
-                    <TableCell className="text-muted-foreground">{sheet.profiles.department}</TableCell>
+                    <TableCell className="font-medium">{sheet.employee_name}</TableCell>
+                    <TableCell className="text-muted-foreground">{sheet.department}</TableCell>
                     <TableCell>{sheet.goal_count}</TableCell>
                     <TableCell>
                       <span className={sheet.total_weightage === 100 ? 'text-green-600' : 'text-red-600'}>

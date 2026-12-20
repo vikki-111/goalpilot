@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { endpoints } from '@/lib/endpoints';
 import { useActiveCycle, useThrustAreas } from '@/hooks/useGoalSheet';
 import { insertGoals } from '@/lib/supabase-helpers';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -24,15 +24,8 @@ export function SharedGoalPush() {
 
   const { data: employees, isLoading } = useQuery({
     queryKey: ['all-employees'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, full_name, department, email')
-        .eq('role', 'employee')
-        .order('full_name');
-      if (error) throw error;
-      return (data ?? []) as Pick<Profile, 'id' | 'full_name' | 'department' | 'email'>[];
-    },
+    queryFn: async () =>
+      (await endpoints.profiles.employees()) as Pick<Profile, 'id' | 'full_name' | 'department' | 'email'>[],
   });
 
   const [formData, setFormData] = useState({
@@ -63,14 +56,9 @@ export function SharedGoalPush() {
 
     setSubmitting(true);
     try {
-      const { data: sheets, error: sheetsError } = await supabase
-        .from('goal_sheets')
-        .select('id, employee_id')
-        .in('employee_id', selectedEmployees)
-        .eq('cycle_id', cycle.id);
-
-      if (sheetsError) throw sheetsError;
-      if (!sheets || sheets.length === 0) {
+      const allSheets = await endpoints.goalSheets.forCycle(cycle.id);
+      const sheets = allSheets.filter((sheet) => selectedEmployees.includes(sheet.employee_id));
+      if (sheets.length === 0) {
         toast({ title: 'No goal sheets found', description: 'Employees may not have sheets for this cycle.', variant: 'destructive' });
         return;
       }

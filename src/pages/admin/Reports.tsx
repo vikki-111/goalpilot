@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { endpoints } from '@/lib/endpoints';
 import { useActiveCycle } from '@/hooks/useGoalSheet';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -44,92 +44,17 @@ export function Reports() {
   const { data: reportData, isLoading } = useQuery({
     queryKey: ['achievement-report', cycle?.id, filterDepartment, filterQuarter],
     queryFn: async () => {
-      let query = supabase
-        .from('goals')
-        .select(`
-          *,
-          thrust_areas(name),
-          goal_sheets!inner(
-            status,
-            employee_id,
-            profiles!goal_sheets_employee_id_fkey(full_name, department)
-          )
-        `);
-
-      if (filterDepartment !== 'all') {
-        query = query.eq('goal_sheets.profiles.department', filterDepartment);
-      }
-
-      const { data: goalsData, error } = await query;
-      if (error) throw error;
-
-      const approvedGoals = (goalsData ?? []).filter((g: Record<string, unknown>) => {
-        const gs = g.goal_sheets as Record<string, unknown> | null;
-        return gs?.status === 'approved' || gs?.status === 'locked';
-      });
-
-      const allRows: ReportRow[] = [];
-
-      for (const goal of approvedGoals) {
-        const gs = goal.goal_sheets as Record<string, unknown> | null;
-        const profiles = gs?.profiles as Record<string, unknown> | null;
-        if (!profiles) continue;
-
-        const ta = goal.thrust_areas as Record<string, unknown> | null;
-        const targetDisplay = goal.uom_type === 'timeline'
-          ? (goal.target_date?.toString() ?? '—')
-          : goal.uom_type === 'zero'
-            ? '0'
-            : (goal.target_value?.toString() ?? '—');
-
-        const row: ReportRow = {
-          employee: profiles.full_name as string,
-          department: (profiles.department as string) ?? '—',
-          goalTitle: goal.title as string,
-          thrustArea: (ta?.name as string) ?? '—',
-          uomType: goal.uom_type as string,
-          target: targetDisplay,
-          q1Actual: '—', q2Actual: '—', q3Actual: '—', q4Actual: '—',
-          q1Score: null, q2Score: null, q3Score: null, q4Score: null,
-        };
-
-        const { data: achievements } = await supabase
-          .from('achievements')
-          .select('*')
-          .eq('goal_id', goal.id)
-          .eq('cycle_id', cycle?.id ?? '');
-
-        for (const ach of achievements ?? []) {
-          const quarter = ach.quarter as Quarter;
-          const actualDisplay = goal.uom_type === 'timeline'
-            ? (ach.actual_date?.toString() ?? '—')
-            : (ach.actual_value?.toString() ?? '—');
-
-          const actualKey = `${quarter.toLowerCase()}Actual` as keyof ReportRow;
-          const scoreKey = `${quarter.toLowerCase()}Score` as keyof ReportRow;
-          (row as unknown as Record<string, unknown>)[actualKey] = actualDisplay;
-          (row as unknown as Record<string, unknown>)[scoreKey] = ach.score;
-        }
-
-        allRows.push(row);
-      }
-
-      return allRows;
+      const rows = await endpoints.reports.goalRows(cycle!.id);
+      return rows.filter((row) =>
+        filterDepartment === 'all' ? true : row.department === filterDepartment,
+      ) as unknown as ReportRow[];
     },
     enabled: !!cycle,
   });
 
   const { data: departments } = useQuery({
     queryKey: ['departments'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('department')
-        .not('department', 'is', null)
-        .neq('role', 'admin');
-      if (error) throw error;
-      return [...new Set((data ?? []).map((d) => d.department))] as string[];
-    },
+    queryFn: () => endpoints.reports.departments(),
   });
 
   const filteredData = reportData?.filter((row) => {

@@ -60,4 +60,19 @@ public class AuthController {
         CurrentUser actor = security.requireUser();
         return profiles.update(actor, id, patch);
     }
+
+    /**
+     * Department rename/removal helpers used by the org manager. The old client code
+     * updated an arbitrary profile row; the server makes it an explicit admin operation.
+     */
+    @PostMapping("/profiles/departments/assign")
+    public void assignDepartment(@RequestBody Map<String, Object> body) {
+        profiles.assignDepartment(security.requireUser(),
+                body.get("department") == null ? null : String.valueOf(body.get("department")));
+    }
+
+    @PostMapping("/profiles/departments/remove")
+    public void removeDepartment(@RequestBody Map<String, Object> body) {
+        profiles.clearDepartment(security.requireUser(), String.valueOf(body.get("department")));
+    }
 }

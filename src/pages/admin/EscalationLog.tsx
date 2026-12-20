@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { endpoints } from '@/lib/endpoints';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -25,62 +25,18 @@ export function EscalationLog() {
 
   const { data: logs, isLoading } = useQuery({
     queryKey: ['escalation-log'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('escalation_log')
-        .select('*')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-
-      const enriched = [];
-      for (const log of data ?? []) {
-        let employeeName = '—';
-        let managerName = '—';
-
-        if (log.employee_id) {
-          const { data: emp } = await supabase
-            .from('profiles')
-            .select('full_name')
-            .eq('id', log.employee_id)
-            .single();
-          employeeName = (emp as { full_name: string } | null)?.full_name ?? '—';
-        }
-
-        if (log.manager_id) {
-          const { data: mgr } = await supabase
-            .from('profiles')
-            .select('full_name')
-            .eq('id', log.manager_id)
-            .single();
-          managerName = (mgr as { full_name: string } | null)?.full_name ?? '—';
-        }
-
-        enriched.push({
-          ...log,
-          employee_name: employeeName,
-          manager_name: managerName,
-        });
-      }
-
-      return enriched;
-    },
+    queryFn: () => endpoints.escalation.log(),
   });
 
   const resolveLog = useMutation({
-    mutationFn: async (logId: string) => {
-      const { error } = await supabase
-        .from('escalation_log')
-        .update({ resolved: true })
-        .eq('id', logId);
-      if (error) throw error;
-    },
+    mutationFn: (logId: string) => endpoints.escalation.resolve(logId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['escalation-log'] });
       toast({ title: 'Marked as resolved', variant: 'success' });
     },
   });
 
-  const filteredLogs = (logs ?? []).filter((log: Record<string, unknown>) => {
+  const filteredLogs = (logs ?? []).filter((log) => {
     if (filterRule !== 'all' && log.rule_type !== filterRule) return false;
     if (filterResolved === 'resolved' && !log.resolved) return false;
     if (filterResolved === 'open' && log.resolved) return false;
@@ -168,7 +124,7 @@ export function EscalationLog() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredLogs.map((log: Record<string, unknown>) => (
+                  {filteredLogs.map((log) => (
                     <TableRow key={log.id as string} className={log.resolved ? 'opacity-50' : ''}>
                       <TableCell className="text-xs whitespace-nowrap">
                         {log.created_at ? new Date(log.created_at as string).toLocaleString() : '—'}

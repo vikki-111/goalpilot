@@ -119,8 +119,10 @@ public class SecurityService {
     }
 
     public boolean canEditGoals(CurrentUser user, GoalSheet sheet) {
+        // Locked sheets stay editable by the employee's manager and by admins; every such
+        // change is audited. Employees lose edit access once the sheet is locked.
         if (sheet.getLockedAt() != null) {
-            return false;
+            return isAdmin(user) || manages(user, sheet.getEmployee());
         }
         return isAdmin(user) || sheet.getEmployee().getId().equals(user.id());
     }

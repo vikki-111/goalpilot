@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/hooks/useAuth';
 import { useActiveCycle } from '@/hooks/useGoalSheet';
 import { useAddCheckinComment } from '@/hooks/useAchievements';
@@ -15,83 +15,55 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { MessageSquare, Users } from 'lucide-react';
 import { getQuarterLabel } from '@/lib/cycle';
-import type { Profile, Quarter, Goal, Achievement, CheckinStatus } from '@/types';
+import type { CheckinStatus, Quarter } from '@/types';
 
 const QUARTERS: Quarter[] = ['Q1', 'Q2', 'Q3', 'Q4'];
 
-interface EmployeeWithSheet {
-  employee: Pick<Profile, 'id' | 'full_name' | 'department' | 'email'>;
-  sheet: { id: string; status: string };
-  goals: Array<Goal & { achievements: Achievement[] }>;
-}
+const STATUS_LABELS: Record<CheckinStatus, string> = {
+  not_started: 'Not Started',
+  on_track: 'On Track',
+  completed: 'Completed',
+};
 
 export function CheckinView() {
   const { profile } = useAuth();
   const [selectedEmployee, setSelectedEmployee] = useState<string>('');
   const [selectedQuarter, setSelectedQuarter] = useState<Quarter>('Q1');
-  const [commentModal, setCommentModal] = useState<{ open: boolean; achievementId: string }>({ open: false, achievementId: '' });
+  const [commentModal, setCommentModal] = useState<{ open: boolean; achievementId: string }>({
+    open: false,
+    achievementId: '',
+  });
 
   const { data: cycle } = useActiveCycle();
   const addComment = useAddCheckinComment();
 
-  const { data: reports, isLoading } = useQuery({
+  const { data: team, isLoading: teamLoading } = useQuery({
     queryKey: ['manager-reports', profile?.id],
-    queryFn: async () => {
-      if (!profile) return [];
-
-      const { data: employees, error } = await supabase
-        .from('profiles')
-        .select('id, full_name, department, email')
-        .eq('manager_id', profile.id);
-      if (error) throw error;
-
-      if (!employees || employees.length === 0) return [];
-
-      const { data: sheets } = await supabase
-        .from('goal_sheets')
-        .select('id, employee_id, status')
-        .in('employee_id', employees.map((e) => (e as Profile).id))
-        .eq('cycle_id', cycle?.id ?? '');
-
-      const result: EmployeeWithSheet[] = [];
-      for (const emp of employees as Pick<Profile, 'id' | 'full_name' | 'department' | 'email'>[]) {
-        const sheet = (sheets ?? []).find((s) => (s as { employee_id: string }).employee_id === emp.id);
-        if (!sheet) continue;
-
-        const { data: goals } = await supabase
-          .from('goals')
-          .select('*, achievements(*)')
-          .eq('sheet_id', (sheet as { id: string }).id);
-
-        result.push({
-          employee: emp,
-          sheet: sheet as { id: string; status: string },
-          goals: (goals ?? []) as Array<Goal & { achievements: Achievement[] }>,
-        });
-      }
-
-      return result;
-    },
-    enabled: !!profile && !!cycle,
+    queryFn: () => endpoints.profiles.employees(),
+    enabled: !!profile,
   });
 
-  const currentEmployee = reports?.find((r) => r.employee.id === selectedEmployee);
+  const { data: detail, isLoading: detailLoading } = useQuery({
+    queryKey: ['checkin-detail', selectedEmployee, cycle?.id, selectedQuarter],
+    queryFn: () => endpoints.dashboard.checkinDetail(selectedEmployee, cycle!.id, selectedQuarter),
+    enabled: !!selectedEmployee && !!cycle,
+  });
 
   const weightedScore = (() => {
-    if (!currentEmployee) return null;
+    if (!detail) return null;
     let totalScore = 0;
     let totalWeight = 0;
-    for (const goal of currentEmployee.goals) {
-      const achievement = goal.achievements?.find((a) => a.quarter === selectedQuarter);
-      if (achievement?.score !== null && achievement?.score !== undefined) {
-        totalScore += achievement.score * goal.weightage;
+    for (const goal of detail.goals) {
+      const score = goal.achievement?.score;
+      if (score !== null && score !== undefined) {
+        totalScore += score * goal.weightage;
         totalWeight += goal.weightage;
       }
     }
     return totalWeight > 0 ? totalScore / totalWeight : null;
   })();
 
-  if (isLoading) {
+  if (teamLoading) {
     return (
       <div className="space-y-6">
         <Skeleton className="h-8 w-48" />
@@ -113,9 +85,9 @@ export function CheckinView() {
             <SelectValue placeholder="Select team member" />
           </SelectTrigger>
           <SelectContent>
-            {reports?.map((r) => (
-              <SelectItem key={r.employee.id} value={r.employee.id}>
-                {r.employee.full_name}
+            {team?.map((employee) => (
+              <SelectItem key={employee.id} value={employee.id}>
+                {employee.full_name}
               </SelectItem>
             ))}
           </SelectContent>
@@ -133,7 +105,7 @@ export function CheckinView() {
         </Select>
       </div>
 
-      {reports?.length === 0 && (
+      {team?.length === 0 && (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
             <Users className="h-12 w-12 text-muted-foreground/50 mb-4" />
@@ -145,7 +117,7 @@ export function CheckinView() {
         </Card>
       )}
 
-      {!selectedEmployee && reports && reports.length > 0 && (
+      {!selectedEmployee && team && team.length > 0 && (
         <Card>
           <CardContent className="py-12 text-center">
             <p className="text-muted-foreground">Select a team member to view their check-ins.</p>
@@ -153,7 +125,11 @@ export function CheckinView() {
         </Card>
       )}
 
-      {currentEmployee && cycle && (
+      {detailLoading && selectedEmployee && (
+        <Skeleton className="h-64 w-full" />
+      )}
+
+      {detail && (
         <>
           {weightedScore !== null && (
             <Card>
@@ -174,9 +150,9 @@ export function CheckinView() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Goals & Achievements</CardTitle>
+              <CardTitle className="text-base">Goals &amp; Achievements</CardTitle>
               <CardDescription>
-                {currentEmployee.employee.full_name} &middot; {currentEmployee.employee.department}
+                {detail.employee_name} &middot; {detail.department}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -193,14 +169,8 @@ export function CheckinView() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {currentEmployee.goals.map((goal) => {
-                    const achievement = goal.achievements?.find((a) => a.quarter === selectedQuarter);
-                    const statusLabels: Record<CheckinStatus, string> = {
-                      not_started: 'Not Started',
-                      on_track: 'On Track',
-                      completed: 'Completed',
-                    };
-
+                  {detail.goals.map((goal) => {
+                    const achievement = goal.achievement;
                     return (
                       <TableRow key={goal.id}>
                         <TableCell className="font-medium max-w-64 truncate" title={goal.title}>
@@ -208,11 +178,13 @@ export function CheckinView() {
                         </TableCell>
                         <TableCell className="text-xs">{goal.uom_type}</TableCell>
                         <TableCell>
-                          {goal.uom_type === 'timeline' ? goal.target_date : goal.target_value?.toString() ?? '—'}
+                          {goal.uom_type === 'timeline' ? goal.target_date : goal.target_value ?? '—'}
                         </TableCell>
                         <TableCell>
                           {achievement
-                            ? (goal.uom_type === 'timeline' ? achievement.actual_date : achievement.actual_value?.toString()) ?? '—'
+                            ? (goal.uom_type === 'timeline'
+                                ? achievement.actual_date
+                                : achievement.actual_value?.toString()) ?? '—'
                             : '—'}
                         </TableCell>
                         <TableCell>
@@ -223,12 +195,14 @@ export function CheckinView() {
                           )}
                         </TableCell>
                         <TableCell>
-                          <Badge variant={
-                            achievement?.status === 'completed' ? 'success' :
-                            achievement?.status === 'on_track' ? 'info' :
-                            'secondary'
-                          } className="text-xs">
-                            {statusLabels[achievement?.status ?? 'not_started']}
+                          <Badge
+                            variant={
+                              achievement?.status === 'completed' ? 'success' :
+                              achievement?.status === 'on_track' ? 'info' : 'secondary'
+                            }
+                            className="text-xs"
+                          >
+                            {STATUS_LABELS[achievement?.status ?? 'not_started']}
                           </Badge>
                         </TableCell>
                         <TableCell>
@@ -257,7 +231,6 @@ export function CheckinView() {
         onSave={async (comment) => {
           await addComment.mutateAsync({
             achievementId: commentModal.achievementId,
-            managerId: profile?.id ?? '',
             comment,
           });
         }}

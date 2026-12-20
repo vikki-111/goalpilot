@@ -1,7 +1,6 @@
 package com.goalpilot.service;
 
 import tools.jackson.databind.ObjectMapper;
-
 import com.goalpilot.domain.AuditLog;
 import com.goalpilot.domain.Profile;
 import com.goalpilot.repo.AuditLogRepository;
@@ -40,7 +39,7 @@ public class AuditService {
                        Object before, Object after) {
         Profile actorProfile = actor == null ? null : profiles.findById(actor.id()).orElse(null);
         logs.save(new AuditLog(actorProfile, entityType, entityId, action,
-                mapper.valueToTree(before), mapper.valueToTree(after)));
+                toJson(before), toJson(after)));
     }
 
     @Transactional(readOnly = true)
@@ -52,7 +51,25 @@ public class AuditService {
                         l.getActor() == null ? null : l.getActor().getId(),
                         l.getActor() == null ? null : l.getActor().getFullName(),
                         l.getEntityType(), l.getEntityId(), l.getAction(),
-                        l.getBeforeState(), l.getAfterState(), l.getCreatedAt()))
+                        readJson(l.getBeforeState()), readJson(l.getAfterState()), l.getCreatedAt()))
                 .toList();
+    }
+
+    private String toJson(Object value) {
+        if (value == null) return null;
+        try {
+            return mapper.writeValueAsString(value);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private Object readJson(String json) {
+        if (json == null) return null;
+        try {
+            return mapper.readTree(json);
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 }

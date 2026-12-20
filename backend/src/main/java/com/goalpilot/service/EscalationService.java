@@ -141,7 +141,9 @@ public class EscalationService {
 
     private Outcome upsert(EscalationRule rule, Profile employee, Profile manager, Cycle cycle,
                            Quarter quarter, int level) {
-        List<EscalationLog> live = log.findLive(rule.getRuleType(), employee.getId(), cycle.getId(), quarter);
+        List<EscalationLog> live = quarter == null
+                ? log.findLiveForCycle(rule.getRuleType(), employee.getId(), cycle.getId())
+                : log.findLiveForQuarter(rule.getRuleType(), employee.getId(), cycle.getId(), quarter);
         if (!live.isEmpty()) {
             EscalationLog entry = live.get(0);
             if (entry.getEscalationLevel() >= level) return new Outcome(false, false);

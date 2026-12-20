@@ -52,6 +52,13 @@ public class GoalService {
     }
 
     @Transactional(readOnly = true)
+    public GoalSheetDto sheetById(CurrentUser actor, UUID sheetId) {
+        GoalSheet sheet = requireSheet(sheetId);
+        security.assertCanAccessEmployee(actor, sheet.getEmployee());
+        return GoalSheetDto.of(sheet);
+    }
+
+    @Transactional(readOnly = true)
     public List<GoalSheetDto> pendingApprovalQueue(CurrentUser actor) {
         security.assertManagerOrAdmin(actor);
         var pending = List.of(GoalStatus.submitted);
@@ -117,15 +124,30 @@ public class GoalService {
         return saved.stream().map(GoalDto::of).toList();
     }
 
+    /** Append one goal to an existing sheet. */
+    @Transactional
+    public GoalDto createGoal(CurrentUser actor, Map<String, Object> row) {
+        String sheetIdRaw = first(row, "sheetId", "sheet_id");
+        if (sheetIdRaw == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sheetId is required");
+        }
+        GoalSheet sheet = requireSheet(UUID.fromString(sheetIdRaw));
+        if (!security.canEditGoals(actor, sheet)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed to add goals to this sheet");
+        }
+        Goal saved = goals.save(toGoal(sheet, row));
+        if (sheet.getLockedAt() != null) {
+            audit.record(actor, "goals", saved.getId(), "create", null, GoalDto.of(saved));
+        }
+        return GoalDto.of(saved);
+    }
+
     @Transactional
     public GoalDto updateGoal(CurrentUser actor, UUID goalId, Map<String, Object> patch) {
         Goal goal = goals.findByIdWithSheetAndEmployee(goalId).orElseThrow(() -> notFound("Goal"));
         GoalSheet sheet = goal.getSheet();
         if (!security.canEditGoals(actor, sheet)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed to edit this goal");
-        }
-        if (sheet.getLockedAt() != null && !security.isAdmin(actor)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Goal sheet is locked");
         }
         GoalDto before = GoalDto.of(goal);
         if (patch.containsKey("title") && !goal.isReadonlyTitle()) {
@@ -239,26 +261,43 @@ public class GoalService {
         }
     }
 
+    /** Reads a wire row that may be camelCase (API) or snake_case (existing client models). */
     private Goal toGoal(GoalSheet sheet, Map<String, Object> row) {
-        ThrustArea thrust = row.get("thrustAreaId") == null ? null
-                : thrustAreas.findById(UUID.fromString(String.valueOf(row.get("thrustAreaId")))).orElse(null);
-        BigDecimal weightage = row.get("weightage") == null ? BigDecimal.ZERO
-                : new BigDecimal(String.valueOf(row.get("weightage")));
-        int sortOrder = row.get("sortOrder") == null ? 0 : Integer.parseInt(String.valueOf(row.get("sortOrder")));
-        UomType uom = row.get("uomType") == null ? UomType.min
-                : UomType.valueOf(String.valueOf(row.get("uomType")));
-        BigDecimal target = row.get("targetValue") == null ? null
-                : new BigDecimal(String.valueOf(row.get("targetValue")));
-        var targetDate = row.get("targetDate") == null ? null
-                : java.time.LocalDate.parse(String.valueOf(row.get("targetDate")));
-        boolean shared = row.get("isShared") != null && Boolean.parseBoolean(String.valueOf(row.get("isShared")));
-        boolean readonly = row.get("isReadonlyTitle") != null
-                && Boolean.parseBoolean(String.valueOf(row.get("isReadonlyTitle")));
+        String thrustRaw = first(row, "thrustAreaId", "thrust_area_id");
+        ThrustArea thrust = thrustRaw == null ? null
+                : thrustAreas.findById(UUID.fromString(thrustRaw)).orElse(null);
+
+        BigDecimal weightage = decimal(first(row, "weightage"));
+        int sortOrder = first(row, "sortOrder", "sort_order") == null ? 0
+                : Integer.parseInt(first(row, "sortOrder", "sort_order"));
+        UomType uom = first(row, "uomType", "uom_type") == null ? UomType.min
+                : UomType.valueOf(first(row, "uomType", "uom_type"));
+        BigDecimal target = decimal(first(row, "targetValue", "target_value"));
+        String targetDateRaw = first(row, "targetDate", "target_date");
+        java.time.LocalDate targetDate = targetDateRaw == null ? null
+                : java.time.LocalDate.parse(targetDateRaw);
+        boolean shared = Boolean.parseBoolean(String.valueOf(first(row, "isShared", "is_shared")));
+        boolean readonly = Boolean.parseBoolean(
+                String.valueOf(first(row, "isReadonlyTitle", "is_readonly_title")));
+        String description = first(row, "description");
 
         return new Goal(sheet, thrust,
-                String.valueOf(row.get("title")),
-                row.get("description") == null ? null : String.valueOf(row.get("description")),
-                uom, target, targetDate, weightage, shared, readonly, sortOrder);
+                String.valueOf(first(row, "title")),
+                description,
+                uom, target, targetDate, weightage == null ? BigDecimal.ZERO : weightage,
+                shared, readonly, sortOrder);
+    }
+
+    private static String first(Map<String, Object> row, String... keys) {
+        for (String key : keys) {
+            Object value = row.get(key);
+            if (value != null) return String.valueOf(value);
+        }
+        return null;
+    }
+
+    private static BigDecimal decimal(String raw) {
+        return raw == null ? null : new BigDecimal(raw);
     }
 
     private static ResponseStatusException notFound(String what) {

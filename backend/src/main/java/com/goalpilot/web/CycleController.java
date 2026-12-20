@@ -38,6 +38,21 @@ public class CycleController {
         return cycles.activate(security.requireUser(), id);
     }
 
+    @PostMapping("/cycles")
+    public CycleDto create(@RequestBody java.util.Map<String, Object> body) {
+        return cycles.create(security.requireUser(), body);
+    }
+
+    @PatchMapping("/cycles/{id}")
+    public CycleDto update(@PathVariable UUID id, @RequestBody java.util.Map<String, Object> body) {
+        return cycles.update(security.requireUser(), id, body);
+    }
+
+    @DeleteMapping("/cycles/{id}")
+    public void delete(@PathVariable UUID id) {
+        cycles.delete(security.requireUser(), id);
+    }
+
     @GetMapping("/thrust-areas")
     public List<ThrustAreaDto> thrustAreas(@RequestParam(required = false) UUID cycleId) {
         return thrustAreas.list(cycleId);

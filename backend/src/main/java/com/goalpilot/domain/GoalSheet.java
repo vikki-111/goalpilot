@@ -21,6 +21,7 @@ public class GoalSheet {
     private Cycle cycle;
 
     @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.NAMED_ENUM)
     private GoalStatus status = GoalStatus.draft;
 
     @Column(name = "submitted_at")

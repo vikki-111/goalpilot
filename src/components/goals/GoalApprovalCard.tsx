@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/hooks/useAuth';
 import { useUpdateGoalSheetStatus } from '@/hooks/useGoalSheet';
 import { updateGoal } from '@/lib/supabase-helpers';
@@ -42,32 +42,18 @@ export function GoalApprovalCard() {
   const { data: detail, isLoading } = useQuery({
     queryKey: ['approval-detail', sheetId],
     queryFn: async () => {
-      const { data: sheet, error: sheetError } = await supabase
-        .from('goal_sheets')
-        .select('*, cycles(label)')
-        .eq('id', sheetId!)
-        .single();
-      if (sheetError) throw sheetError;
-
-      const { data: goals, error: goalsError } = await supabase
-        .from('goals')
-        .select('*, thrust_areas(name)')
-        .eq('sheet_id', (sheet as GoalSheet).id)
-        .order('sort_order');
-      if (goalsError) throw goalsError;
-
-      const { data: employee, error: empError } = await supabase
-        .from('profiles')
-        .select('full_name, department, email')
-        .eq('id', (sheet as GoalSheet).employee_id)
-        .single();
-      if (empError) throw empError;
-
+      const sheet = await endpoints.goalSheets.byId(sheetId!);
+      const sheetGoals = await endpoints.goals.forSheet(sheet.id);
+      const cycles = await endpoints.cycles.list();
       return {
-        sheet: sheet as GoalSheet,
-        goals: (goals ?? []) as GoalWithThrust[],
-        employee: employee as Pick<Profile, 'full_name' | 'department' | 'email'>,
-        cycleLabel: ((sheet as Record<string, unknown>).cycles as { label: string } | null)?.label ?? '—',
+        sheet,
+        goals: sheetGoals as GoalWithThrust[],
+        employee: {
+          full_name: sheet.employee_name,
+          department: sheet.department ?? '',
+          email: '',
+        },
+        cycleLabel: cycles.find((c) => c.id === sheet.cycle_id)?.label ?? '—',
       } as ApprovalDetail & { cycleLabel: string };
     },
     enabled: !!sheetId,

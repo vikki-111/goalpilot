@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { endpoints } from '@/lib/endpoints';
 import { useActiveCycle } from '@/hooks/useGoalSheet';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -9,8 +9,6 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
-import { getActiveWindow } from '@/lib/cycle';
-import { runEscalationScan } from '@/lib/runEscalationScan';
 import { RULE_LABELS } from '@/lib/escalation';
 import { AlertTriangle, RefreshCw, Settings } from 'lucide-react';
 
@@ -22,24 +20,12 @@ export function EscalationRules() {
 
   const { data: rules, isLoading } = useQuery({
     queryKey: ['escalation-rules'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('escalation_rules')
-        .select('*')
-        .order('rule_type');
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => endpoints.escalation.rules(),
   });
 
   const updateRule = useMutation({
-    mutationFn: async ({ id, threshold_days, is_active }: { id: string; threshold_days: number; is_active: boolean }) => {
-      const { error } = await supabase
-        .from('escalation_rules')
-        .update({ threshold_days, is_active })
-        .eq('id', id);
-      if (error) throw error;
-    },
+    mutationFn: ({ id, threshold_days, is_active }: { id: string; threshold_days: number; is_active: boolean }) =>
+      endpoints.escalation.updateRule(id, { thresholdDays: threshold_days, isActive: is_active }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['escalation-rules'] });
       toast({ title: 'Rule updated', variant: 'success' });
@@ -50,14 +36,7 @@ export function EscalationRules() {
     if (!cycle) return;
     setScanning(true);
     try {
-      const activeWindow = getActiveWindow(cycle);
-      const result = await runEscalationScan(supabase, cycle.id, activeWindow, {
-        goal_setting_opens: cycle.goal_setting_opens,
-        q1_opens: cycle.q1_opens,
-        q2_opens: cycle.q2_opens,
-        q3_opens: cycle.q3_opens,
-        q4_opens: cycle.q4_opens,
-      });
+      const result = await endpoints.escalation.scan();
       toast({
         title: 'Scan complete',
         description: `${result.created} new escalations, ${result.updated} updated.`,

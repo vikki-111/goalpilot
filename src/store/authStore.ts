@@ -1,80 +1,63 @@
 import { create } from 'zustand';
-import type { User } from '@supabase/supabase-js';
 import type { Profile, UserRole } from '@/types';
-import { supabase } from '@/lib/supabase';
+import { endpoints } from '@/lib/endpoints';
+import { getToken, setToken } from '@/lib/api';
+
+/**
+ * Local auth state. The source of truth is the bearer token in localStorage plus the
+ * profile fetched from the API; there is no Supabase client anymore.
+ */
 
 interface AuthState {
-  user: User | null;
   profile: Profile | null;
   role: UserRole | null;
   loading: boolean;
-  authProvider: 'email' | 'azure' | null;
-  setSession: (user: User, profile?: Profile | null) => Promise<void>;
-  clearSession: () => void;
+  login: (email: string, password: string) => Promise<void>;
+  restore: () => Promise<void>;
+  setProfile: (profile: Profile) => void;
+  logout: () => void;
   refreshProfile: () => Promise<void>;
 }
 
-export const useAuthStore = create<AuthState>((set, get) => ({
-  user: null,
+export const useAuthStore = create<AuthState>((set) => ({
   profile: null,
   role: null,
   loading: true,
-  authProvider: null,
 
-  setSession: async (user: User, profile?: Profile | null) => {
+  login: async (email, password) => {
+    const { token, profile } = await endpoints.auth.login(email, password);
+    setToken(token);
+    set({ profile, role: profile.role, loading: false });
+  },
+
+  /** Called once on app start: validates the stored token against /auth/me. */
+  restore: async () => {
+    if (!getToken()) {
+      set({ profile: null, role: null, loading: false });
+      return;
+    }
     try {
-      const provider = (user.app_metadata?.provider as string) ?? null;
-      const authProvider: 'email' | 'azure' | null = provider === 'azure' ? 'azure' : provider === 'email' ? 'email' : null;
-
-      if (profile) {
-        set({ user, profile, role: profile.role, authProvider, loading: false });
-        return;
-      }
-
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', user.id)
-        .single();
-
-      const fetchedProfile = data as Profile | null;
-
-      if (error || !fetchedProfile) {
-        console.warn('[Auth] Profile not found for user:', user.id);
-        set({ user, profile: null, role: null, authProvider, loading: false });
-        return;
-      }
-
-      set({
-        user,
-        profile: fetchedProfile,
-        role: fetchedProfile.role,
-        authProvider,
-        loading: false,
-      });
-    } catch (err) {
-      console.error('[Auth] setSession error:', err);
-      set({ user, profile: null, role: null, authProvider: null, loading: false });
+      const profile = await endpoints.auth.me();
+      set({ profile, role: profile.role, loading: false });
+    } catch {
+      setToken(null);
+      set({ profile: null, role: null, loading: false });
     }
   },
 
-  clearSession: () => {
-    set({ user: null, profile: null, role: null, authProvider: null, loading: false });
+  setProfile: (profile) => set({ profile, role: profile.role, loading: false }),
+
+  logout: () => {
+    setToken(null);
+    set({ profile: null, role: null, loading: false });
   },
 
   refreshProfile: async () => {
-    const { user } = get();
-    if (!user) return;
-
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', user.id)
-      .single();
-
-    const profile = data as Profile | null;
-    if (error || !profile) return;
-
-    set({ profile, role: profile.role });
+    try {
+      const profile = await endpoints.auth.me();
+      set({ profile, role: profile.role });
+    } catch {
+      /* keep the last known profile; the next API call will surface auth errors */
+    }
   },
 }));

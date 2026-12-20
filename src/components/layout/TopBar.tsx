@@ -1,9 +1,7 @@
 import { Menu, LogOut, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
 import { useAuthStore } from '@/store/authStore';
-import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 
 interface TopBarProps {
@@ -13,12 +11,12 @@ interface TopBarProps {
 }
 
 export function TopBar({ collapsed, onToggle, onMobileOpen }: TopBarProps) {
-  const { profile, authProvider } = useAuthStore();
+  const profile = useAuthStore((s) => s.profile);
+  const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    useAuthStore.getState().clearSession();
+  const handleLogout = () => {
+    logout();
     navigate('/login');
   };
 
@@ -56,28 +54,7 @@ export function TopBar({ collapsed, onToggle, onMobileOpen }: TopBarProps) {
           <Avatar>
             <AvatarFallback>{initials}</AvatarFallback>
           </Avatar>
-          {authProvider === 'azure' && (
-            <div className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-white ring-1 ring-border">
-              <svg width="10" height="10" viewBox="0 0 23 23" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect x="1" y="1" width="10" height="10" fill="#F25022" />
-                <rect x="12" y="1" width="10" height="10" fill="#7FBA00" />
-                <rect x="1" y="12" width="10" height="10" fill="#00A4EF" />
-                <rect x="12" y="12" width="10" height="10" fill="#FFB900" />
-              </svg>
-            </div>
-          )}
         </div>
-        {authProvider === 'azure' && (
-          <Badge variant="outline" className="hidden sm:flex gap-1 text-[10px] h-5 px-1.5">
-            <svg width="10" height="10" viewBox="0 0 23 23" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect x="1" y="1" width="10" height="10" fill="#F25022" />
-              <rect x="12" y="1" width="10" height="10" fill="#7FBA00" />
-              <rect x="1" y="12" width="10" height="10" fill="#00A4EF" />
-              <rect x="12" y="12" width="10" height="10" fill="#FFB900" />
-            </svg>
-            Microsoft
-          </Badge>
-        )}
         <Button variant="ghost" size="icon" onClick={handleLogout} title="Logout">
           <LogOut className="h-4 w-4" />
         </Button>

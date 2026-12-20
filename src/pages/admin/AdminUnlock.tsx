@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { endpoints } from '@/lib/endpoints';
 import { useActiveCycle } from '@/hooks/useGoalSheet';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -24,46 +24,21 @@ export function AdminUnlock() {
   const { data: sheets, isLoading } = useQuery({
     queryKey: ['admin-locked-sheets', cycle?.id],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('goal_sheets')
-        .select(`
-          *,
-          profiles!goal_sheets_employee_id_fkey(full_name, department),
-          goals(count)
-        `)
-        .eq('cycle_id', cycle?.id ?? '')
-        .in('status', ['approved', 'locked'])
-        .order('status', { ascending: true });
-
-      if (error) throw error;
-
-      return (data ?? []).map((sheet: Record<string, unknown>) => ({
-        id: sheet.id as string,
-        employee_id: sheet.employee_id as string,
-        cycle_id: sheet.cycle_id as string,
-        status: sheet.status as string,
-        submitted_at: sheet.submitted_at as string | null,
-        approved_at: sheet.approved_at as string | null,
-        approved_by: sheet.approved_by as string | null,
-        manager_comment: sheet.manager_comment as string | null,
-        locked_at: sheet.locked_at as string | null,
-        created_at: sheet.created_at as string,
-        employee_name: ((sheet.profiles as Record<string, unknown> | null)?.full_name as string) ?? '—',
-        department: ((sheet.profiles as Record<string, unknown> | null)?.department as string) ?? '—',
-        goal_count: ((sheet.goals as Array<Record<string, unknown>> | undefined)?.[0]?.count as number) ?? 0,
-      })) as SheetWithDetails[];
+      const sheets = await endpoints.goalSheets.forCycle(cycle!.id);
+      return sheets
+        .filter((sheet) => sheet.status === 'approved' || sheet.status === 'locked')
+        .map((sheet) => ({
+          ...sheet,
+          employee_name: sheet.employee_name ?? '—',
+          department: sheet.department ?? '—',
+          goal_count: 0,
+        })) as unknown as SheetWithDetails[];
     },
     enabled: !!cycle,
   });
 
   const unlockSheet = useMutation({
-    mutationFn: async (sheetId: string) => {
-      const { error } = await supabase
-        .from('goal_sheets')
-        .update({ status: 'approved', locked_at: null })
-        .eq('id', sheetId);
-      if (error) throw error;
-    },
+    mutationFn: (sheetId: string) => endpoints.goalSheets.unlock(sheetId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-locked-sheets'] });
       toast({ title: 'Goals unlocked', description: 'Employee can now edit their goals.', variant: 'success' });

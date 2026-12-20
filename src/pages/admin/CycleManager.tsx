@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { endpoints } from '@/lib/endpoints';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -31,14 +31,7 @@ export function CycleManager() {
 
   const { data: cycles, isLoading } = useQuery({
     queryKey: ['cycles'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('cycles')
-        .select('*')
-        .order('year', { ascending: false });
-      if (error) throw error;
-      return data as Cycle[];
-    },
+    queryFn: () => endpoints.cycles.list(),
   });
 
   const upsertCycle = useMutation({
@@ -46,25 +39,16 @@ export function CycleManager() {
       const payload = {
         label: data.label,
         year: parseInt(data.year, 10),
-        goal_setting_opens: data.goal_setting_opens,
-        q1_opens: data.q1_opens,
-        q2_opens: data.q2_opens,
-        q3_opens: data.q3_opens,
-        q4_opens: data.q4_opens,
-        is_active: data.is_active,
+        goalSettingOpens: data.goal_setting_opens,
+        q1Opens: data.q1_opens,
+        q2Opens: data.q2_opens,
+        q3Opens: data.q3_opens,
+        q4Opens: data.q4_opens,
+        isActive: data.is_active,
       };
 
-      if (data.is_active) {
-        await supabase.from('cycles').update({ is_active: false }).neq('id', data.id ?? '');
-      }
-
-      if (data.id) {
-        const { error } = await supabase.from('cycles').update(payload).eq('id', data.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from('cycles').insert(payload);
-        if (error) throw error;
-      }
+      if (data.id) await endpoints.cycles.update(data.id, payload);
+      else await endpoints.cycles.create(payload);
     },
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ['cycles'] });
@@ -88,11 +72,7 @@ export function CycleManager() {
   });
 
   const toggleActive = useMutation({
-    mutationFn: async (cycleId: string) => {
-      await supabase.from('cycles').update({ is_active: false }).neq('id', cycleId);
-      const { error } = await supabase.from('cycles').update({ is_active: true }).eq('id', cycleId);
-      if (error) throw error;
-    },
+    mutationFn: (cycleId: string) => endpoints.cycles.activate(cycleId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cycles'] });
       toast({ title: 'Active cycle updated', variant: 'success' });
@@ -100,10 +80,7 @@ export function CycleManager() {
   });
 
   const deleteCycle = useMutation({
-    mutationFn: async (cycleId: string) => {
-      const { error } = await supabase.from('cycles').delete().eq('id', cycleId);
-      if (error) throw error;
-    },
+    mutationFn: (cycleId: string) => endpoints.cycles.remove(cycleId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cycles'] });
       toast({ title: 'Cycle deleted', variant: 'success' });

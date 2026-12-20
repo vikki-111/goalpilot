@@ -92,4 +92,29 @@ public class ProfileService {
 
         return ProfileDto.of(profiles.save(target));
     }
+
+    /** Assigns a department label to the first profile that has none (org manager helper). */
+    @Transactional
+    public void assignDepartment(CurrentUser actor, String department) {
+        security.assertAdmin(actor);
+        profiles.findAllWithManager().stream()
+                .filter(p -> p.getDepartment() == null)
+                .findFirst()
+                .ifPresent(p -> {
+                    p.setDepartment(department);
+                    profiles.save(p);
+                });
+    }
+
+    /** Clears a department label from every profile that uses it. */
+    @Transactional
+    public void clearDepartment(CurrentUser actor, String department) {
+        security.assertAdmin(actor);
+        profiles.findAllWithManager().stream()
+                .filter(p -> department.equals(p.getDepartment()))
+                .forEach(p -> {
+                    p.setDepartment(null);
+                    profiles.save(p);
+                });
+    }
 }

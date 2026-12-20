@@ -28,6 +28,7 @@ public class EscalationLog {
     private Cycle cycle;
 
     @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.NAMED_ENUM)
     private Quarter quarter;
 
     @Column(name = "escalation_level", nullable = false)

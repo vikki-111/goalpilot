@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { endpoints } from '@/lib/endpoints';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -31,16 +31,10 @@ export function OrgManager() {
   const { data: profiles, isLoading } = useQuery({
     queryKey: ['all-profiles'],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .order('full_name');
-      if (error) throw error;
-
-      const profiles = (data ?? []) as Profile[];
-      const managers = profiles.filter((p) => p.role === 'manager');
-      const managerMap = new Map(managers.map((m) => [m.id, m.full_name]));
-
+      const profiles = await endpoints.profiles.list();
+      const managerMap = new Map(
+        profiles.filter((p) => p.role === 'manager').map((m) => [m.id, m.full_name]),
+      );
       return profiles.map((p) => ({
         ...p,
         manager_name: p.manager_id ? managerMap.get(p.manager_id) ?? '—' : '—',
@@ -53,25 +47,19 @@ export function OrgManager() {
   const { data: incompleteAzureCount } = useQuery({
     queryKey: ['incomplete-azure-profiles'],
     queryFn: async () => {
-      const { count, error } = await supabase
-        .from('profiles')
-        .select('*', { count: 'exact', head: true })
-        .is('department', null)
-        .is('manager_id', null)
-        .neq('role', 'admin');
-      if (error) throw error;
-      return count ?? 0;
+      const all = await endpoints.profiles.list();
+      return all.filter((p) => !p.department && !p.manager_id && p.role !== 'admin').length;
     },
     refetchInterval: 30000,
   });
 
   const updateProfile = useMutation({
     mutationFn: async ({ id, department, role, manager_id }: { id: string; department: string; role: UserRole; manager_id: string | null }) => {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ department: department || null, role, manager_id })
-        .eq('id', id);
-      if (error) throw error;
+      await endpoints.profiles.update(id, {
+        department: department || null,
+        role,
+        managerId: manager_id,
+      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['all-profiles'] });
@@ -86,11 +74,7 @@ export function OrgManager() {
       if (!trimmed) throw new Error('Department name is required');
       const existing = profiles?.find((p) => p.department?.toLowerCase() === trimmed.toLowerCase());
       if (existing) throw new Error('Department already exists');
-      await supabase
-        .from('profiles')
-        .update({ department: trimmed })
-        .is('department', null)
-        .limit(1);
+      await endpoints.profiles.assignDepartment(trimmed);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['all-profiles'] });
@@ -103,10 +87,7 @@ export function OrgManager() {
     mutationFn: async (name: string) => {
       const usersInDept = profiles?.filter((p) => p.department === name) ?? [];
       if (usersInDept.length > 0) throw new Error(`Cannot remove: ${usersInDept.length} user(s) assigned`);
-      await supabase
-        .from('profiles')
-        .update({ department: null })
-        .eq('department', name);
+      await endpoints.profiles.removeDepartment(name);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['all-profiles'] });

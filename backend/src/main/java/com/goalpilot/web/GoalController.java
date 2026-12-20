@@ -27,6 +27,12 @@ public class GoalController {
         return goals.sheetForEmployee(security.requireUser(), employeeId, cycleId);
     }
 
+    /** One sheet by id, used by the approval review screen. */
+    @GetMapping("/goal-sheets/{id}")
+    public GoalSheetDto sheetById(@PathVariable UUID id) {
+        return goals.sheetById(security.requireUser(), id);
+    }
+
     @PostMapping("/goal-sheets")
     public GoalSheetDto upsert(@RequestBody Map<String, Object> body) {
         UUID employeeId = UUID.fromString(String.valueOf(body.get("employeeId")));
@@ -69,6 +75,12 @@ public class GoalController {
     @GetMapping("/goals/sheet/{sheetId}")
     public List<GoalDto> goalsForSheet(@PathVariable UUID sheetId) {
         return goals.goalsForSheet(security.requireUser(), sheetId);
+    }
+
+    /** Append one goal to a sheet (does not touch the sheet's other goals). */
+    @PostMapping("/goals")
+    public GoalDto createGoal(@RequestBody Map<String, Object> row) {
+        return goals.createGoal(security.requireUser(), row);
     }
 
     @PutMapping("/goals/sheet/{sheetId}")

@@ -23,6 +23,7 @@ public class Profile {
     private String email;
 
     @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.NAMED_ENUM)
     @Column(nullable = false)
     private UserRole role = UserRole.employee;
 
