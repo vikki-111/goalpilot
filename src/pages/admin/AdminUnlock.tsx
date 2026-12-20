@@ -24,15 +24,25 @@ export function AdminUnlock() {
   const { data: sheets, isLoading } = useQuery({
     queryKey: ['admin-locked-sheets', cycle?.id],
     queryFn: async () => {
-      const sheets = await endpoints.goalSheets.forCycle(cycle!.id);
+      // teamSheets already carries the real goal count and total weightage.
+      const sheets = await endpoints.dashboard.teamSheets(cycle!.id);
       return sheets
-        .filter((sheet) => sheet.status === 'approved' || sheet.status === 'locked')
+        .filter((sheet) => sheet.status === 'approved')
         .map((sheet) => ({
-          ...sheet,
-          employee_name: sheet.employee_name ?? '—',
+          id: sheet.id,
+          employee_id: sheet.employee_id,
+          cycle_id: sheet.cycle_id,
+          status: sheet.status,
+          submitted_at: sheet.submitted_at,
+          approved_at: sheet.approved_at,
+          approved_by: null,
+          manager_comment: sheet.manager_comment,
+          locked_at: sheet.locked_at ?? null,
+          created_at: sheet.submitted_at ?? '',
+          employee_name: sheet.employee_name,
           department: sheet.department ?? '—',
-          goal_count: 0,
-        })) as unknown as SheetWithDetails[];
+          goal_count: sheet.goal_count,
+        })) as SheetWithDetails[];
     },
     enabled: !!cycle,
   });
@@ -103,9 +113,9 @@ export function AdminUnlock() {
                     <TableCell>{sheet.department}</TableCell>
                     <TableCell>{sheet.goal_count}</TableCell>
                     <TableCell>
-                      <Badge variant={sheet.status === 'locked' ? 'success' : 'info'} className="text-xs capitalize">
-                        {sheet.status === 'locked' ? <Lock className="mr-1 h-3 w-3" /> : null}
-                        {sheet.status}
+                      <Badge variant={sheet.locked_at ? 'success' : 'info'} className="text-xs capitalize">
+                        {sheet.locked_at ? <Lock className="mr-1 h-3 w-3" /> : null}
+                        {sheet.locked_at ? 'locked' : sheet.status}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-xs whitespace-nowrap">

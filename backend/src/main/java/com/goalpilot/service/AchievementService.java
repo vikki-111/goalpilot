@@ -6,6 +6,8 @@ import com.goalpilot.security.CurrentUser;
 import com.goalpilot.security.SecurityService;
 import com.goalpilot.web.dto.Dtos.AchievementDto;
 import com.goalpilot.web.dto.Dtos.CheckinCommentDto;
+import com.goalpilot.web.dto.Requests.AchievementRequest;
+import com.goalpilot.web.dto.Requests.CommentRequest;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -40,15 +42,16 @@ public class AchievementService {
 
     @Transactional(readOnly = true)
     public List<AchievementDto> forEmployeeQuarter(CurrentUser actor, UUID employeeId, Quarter quarter, UUID cycleId) {
-        Profile employee = profiles.findById(employeeId).orElseThrow(() -> notFound("Employee"));
+        Profile employee = profiles.findById(employeeId).orElseThrow(() -> NotFound.of("Employee"));
         security.assertCanAccessEmployee(actor, employee);
         return achievements.findForEmployeeQuarter(employeeId, quarter, cycleId).stream()
                 .map(AchievementDto::of).toList();
     }
 
     @Transactional
-    public AchievementDto upsert(CurrentUser actor, UUID goalId, Quarter quarter, UUID cycleId, Map<String, Object> body) {
-        Goal goal = goals.findByIdWithSheetAndEmployee(goalId).orElseThrow(() -> notFound("Goal"));
+    public AchievementDto upsert(CurrentUser actor, UUID goalId, Quarter quarter, UUID cycleId,
+                                 AchievementRequest body) {
+        Goal goal = goals.findByIdWithSheetAndEmployee(goalId).orElseThrow(() -> NotFound.of("Goal"));
         GoalSheet sheet = goal.getSheet();
         boolean isOwner = sheet.getEmployee().getId().equals(actor.id());
         if (!isOwner && !security.isAdmin(actor)) {
@@ -57,30 +60,18 @@ public class AchievementService {
         if (sheet.getLockedAt() == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Goals must be approved before check-ins");
         }
-        Cycle cycle = cycles.findById(cycleId).orElseThrow(() -> notFound("Cycle"));
+        Cycle cycle = cycles.findById(cycleId).orElseThrow(() -> NotFound.of("Cycle"));
 
         Achievement achievement = achievements.findByGoalIdAndQuarterAndCycleId(goalId, quarter, cycleId)
-                .orElseGet(() -> newAchievement(goal, quarter, cycle));
+                .orElseGet(() -> Achievement.create(goal, quarter, cycle));
 
-        if (body.containsKey("actualValue")) {
-            achievement.setActualValue(body.get("actualValue") == null ? null
-                    : new BigDecimal(String.valueOf(body.get("actualValue"))));
+        achievement.setActualValue(body.actualValue());
+        achievement.setActualDate(body.actualDate());
+        if (body.status() != null) {
+            achievement.setStatus(body.status());
         }
-        if (body.containsKey("actualDate")) {
-            achievement.setActualDate(body.get("actualDate") == null ? null
-                    : LocalDate.parse(String.valueOf(body.get("actualDate"))));
-        }
-        if (body.containsKey("status") && body.get("status") != null) {
-            achievement.setStatus(CheckinStatus.valueOf(String.valueOf(body.get("status"))));
-        }
-        if (body.containsKey("score")) {
-            achievement.setScore(body.get("score") == null ? null
-                    : new BigDecimal(String.valueOf(body.get("score"))));
-        }
-        if (body.containsKey("employeeNote")) {
-            achievement.setEmployeeNote(body.get("employeeNote") == null ? null
-                    : String.valueOf(body.get("employeeNote")));
-        }
+        achievement.setScore(body.score());
+        achievement.setEmployeeNote(body.employeeNote());
         achievement.setSubmittedAt(Instant.now());
 
         Achievement saved = achievements.save(achievement);
@@ -114,7 +105,7 @@ public class AchievementService {
 
     @Transactional(readOnly = true)
     public List<CheckinCommentDto> comments(CurrentUser actor, UUID achievementId) {
-        Achievement achievement = achievements.findById(achievementId).orElseThrow(() -> notFound("Achievement"));
+        Achievement achievement = achievements.findById(achievementId).orElseThrow(() -> NotFound.of("Achievement"));
         security.assertCanAccessEmployee(actor, achievement.getGoal().getSheet().getEmployee());
         return comments.findByAchievementIdOrderByCreatedAt(achievementId).stream()
                 .map(CheckinCommentDto::of).toList();
@@ -123,18 +114,9 @@ public class AchievementService {
     @Transactional
     public CheckinCommentDto addComment(CurrentUser actor, UUID achievementId, String text) {
         security.assertManagerOrAdmin(actor);
-        Achievement achievement = achievements.findById(achievementId).orElseThrow(() -> notFound("Achievement"));
+        Achievement achievement = achievements.findById(achievementId).orElseThrow(() -> NotFound.of("Achievement"));
         security.assertCanAccessEmployee(actor, achievement.getGoal().getSheet().getEmployee());
-        Profile manager = profiles.findById(actor.id()).orElseThrow(() -> notFound("Profile"));
+        Profile manager = profiles.findById(actor.id()).orElseThrow(() -> NotFound.of("Profile"));
         return CheckinCommentDto.of(comments.save(new CheckinComment(achievement, manager, text)));
-    }
-
-    private Achievement newAchievement(Goal goal, Quarter quarter, Cycle cycle) {
-        // Achievement has no public multi-arg constructor; add one in the entity.
-        return Achievement.create(goal, quarter, cycle);
-    }
-
-    private static ResponseStatusException notFound(String what) {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, what + " not found");
     }
 }

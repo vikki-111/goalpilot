@@ -7,6 +7,8 @@ import com.goalpilot.service.ProfileService;
 import com.goalpilot.web.dto.Dtos.LoginRequest;
 import com.goalpilot.web.dto.Dtos.LoginResponse;
 import com.goalpilot.web.dto.Dtos.ProfileDto;
+import com.goalpilot.web.dto.Requests.DepartmentRequest;
+import com.goalpilot.web.dto.Requests.ProfilePatch;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +51,11 @@ public class AuthController {
         return profiles.employees();
     }
 
+    @GetMapping("/profiles/reports")
+    public List<ProfileDto> reports() {
+        return profiles.reports(security.requireUser());
+    }
+
     @GetMapping("/profiles/managers")
     public List<ProfileDto> managers() {
         security.assertManagerOrAdmin(security.requireUser());
@@ -56,7 +63,7 @@ public class AuthController {
     }
 
     @PatchMapping("/profiles/{id}")
-    public ProfileDto updateProfile(@PathVariable UUID id, @RequestBody Map<String, Object> patch) {
+    public ProfileDto updateProfile(@PathVariable UUID id, @RequestBody ProfilePatch patch) {
         CurrentUser actor = security.requireUser();
         return profiles.update(actor, id, patch);
     }
@@ -66,13 +73,12 @@ public class AuthController {
      * updated an arbitrary profile row; the server makes it an explicit admin operation.
      */
     @PostMapping("/profiles/departments/assign")
-    public void assignDepartment(@RequestBody Map<String, Object> body) {
-        profiles.assignDepartment(security.requireUser(),
-                body.get("department") == null ? null : String.valueOf(body.get("department")));
+    public void assignDepartment(@RequestBody DepartmentRequest body) {
+        profiles.assignDepartment(security.requireUser(), body.department());
     }
 
     @PostMapping("/profiles/departments/remove")
-    public void removeDepartment(@RequestBody Map<String, Object> body) {
-        profiles.clearDepartment(security.requireUser(), String.valueOf(body.get("department")));
+    public void removeDepartment(@RequestBody DepartmentRequest body) {
+        profiles.clearDepartment(security.requireUser(), body.department());
     }
 }

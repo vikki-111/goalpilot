@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { endpoints } from '@/lib/endpoints';
 import { useActiveCycle, useThrustAreas } from '@/hooks/useGoalSheet';
-import { insertGoals } from '@/lib/supabase-helpers';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -78,7 +77,7 @@ export function SharedGoalPush() {
         sort_order: 99,
       }));
 
-      await insertGoals(goalInserts);
+      await endpoints.goals.bulkCreate(goalInserts as unknown as Array<Record<string, unknown>>);
 
       toast({
         title: 'Shared goal pushed',

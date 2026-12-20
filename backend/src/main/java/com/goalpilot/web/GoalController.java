@@ -3,10 +3,13 @@ package com.goalpilot.web;
 import com.goalpilot.security.SecurityService;
 import com.goalpilot.service.GoalService;
 import com.goalpilot.web.dto.Dtos.GoalDto;
+import com.goalpilot.web.dto.Requests.GoalRequest;
+import com.goalpilot.web.dto.Requests.GoalRowRequest;
+import com.goalpilot.web.dto.Requests.ReturnRequest;
+import com.goalpilot.web.dto.Requests.SheetRequest;
+import jakarta.validation.Valid;
 import com.goalpilot.web.dto.Dtos.GoalSheetDto;
-import jakarta.validation.constraints.NotBlank;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,12 +37,8 @@ public class GoalController {
     }
 
     @PostMapping("/goal-sheets")
-    public GoalSheetDto upsert(@RequestBody Map<String, Object> body) {
-        UUID employeeId = UUID.fromString(String.valueOf(body.get("employeeId")));
-        UUID cycleId = UUID.fromString(String.valueOf(body.get("cycleId")));
-        var status = body.get("status") == null ? null
-                : com.goalpilot.domain.GoalStatus.valueOf(String.valueOf(body.get("status")));
-        return goals.upsertSheet(security.requireUser(), employeeId, cycleId, status);
+    public GoalSheetDto upsert(@Valid @RequestBody SheetRequest body) {
+        return goals.upsertSheet(security.requireUser(), body.employeeId(), body.cycleId());
     }
 
     @GetMapping("/goal-sheets/approval-queue")
@@ -77,19 +76,25 @@ public class GoalController {
         return goals.goalsForSheet(security.requireUser(), sheetId);
     }
 
+    /** Bulk append in one transaction (shared-goal push). */
+    @PostMapping("/goals/bulk")
+    public List<GoalDto> createGoals(@Valid @RequestBody List<GoalRowRequest> rows) {
+        return goals.createGoals(security.requireUser(), rows);
+    }
+
     /** Append one goal to a sheet (does not touch the sheet's other goals). */
     @PostMapping("/goals")
-    public GoalDto createGoal(@RequestBody Map<String, Object> row) {
-        return goals.createGoal(security.requireUser(), row);
+    public GoalDto createGoal(@Valid @RequestBody GoalRowRequest row) {
+        return goals.createGoal(security.requireUser(), row.sheetId(), row);
     }
 
     @PutMapping("/goals/sheet/{sheetId}")
-    public List<GoalDto> replaceGoals(@PathVariable UUID sheetId, @RequestBody List<Map<String, Object>> rows) {
+    public List<GoalDto> replaceGoals(@PathVariable UUID sheetId, @Valid @RequestBody List<GoalRowRequest> rows) {
         return goals.replaceGoals(security.requireUser(), sheetId, rows);
     }
 
     @PatchMapping("/goals/{id}")
-    public GoalDto updateGoal(@PathVariable UUID id, @RequestBody Map<String, Object> patch) {
+    public GoalDto updateGoal(@PathVariable UUID id, @RequestBody GoalRequest patch) {
         return goals.updateGoal(security.requireUser(), id, patch);
     }
 
@@ -98,5 +103,5 @@ public class GoalController {
         goals.deleteGoal(security.requireUser(), id);
     }
 
-    public record ReturnRequest(@NotBlank String comment) {}
+
 }

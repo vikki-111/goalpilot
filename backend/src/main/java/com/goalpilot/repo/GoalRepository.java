@@ -19,4 +19,24 @@ public interface GoalRepository extends JpaRepository<Goal, UUID> {
 
     @Query("select g.id from Goal g where g.sheet.id = :sheetId")
     List<UUID> findIdsBySheetId(@Param("sheetId") UUID sheetId);
+
+    /** One row per sheet: [sheetId, goalCount, totalWeightage]. Replaces per-sheet queries. */
+    @Query("""
+           select g.sheet.id, count(g), coalesce(sum(g.weightage), 0)
+           from Goal g
+           where g.sheet.id in :sheetIds
+           group by g.sheet.id
+           """)
+    List<Object[]> summarizeBySheetIds(@Param("sheetIds") Collection<UUID> sheetIds);
+
+    /** All goals for a cycle's sheets in one query (avoids lazy navigation per row). */
+    @Query("""
+           select g from Goal g
+           join fetch g.sheet s
+           join fetch s.employee e
+           left join fetch g.thrustArea
+           where s.cycle.id = :cycleId
+           order by s.id, g.sortOrder
+           """)
+    List<Goal> findAllForCycle(@Param("cycleId") UUID cycleId);
 }

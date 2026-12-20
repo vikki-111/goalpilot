@@ -5,8 +5,10 @@ import com.goalpilot.security.SecurityService;
 import com.goalpilot.service.AchievementService;
 import com.goalpilot.web.dto.Dtos.AchievementDto;
 import com.goalpilot.web.dto.Dtos.CheckinCommentDto;
+import com.goalpilot.web.dto.Requests.AchievementRequest;
+import com.goalpilot.web.dto.Requests.CommentRequest;
+import jakarta.validation.Valid;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
 
@@ -33,7 +35,7 @@ public class AchievementController {
     public AchievementDto upsert(@PathVariable UUID goalId,
                                  @RequestParam Quarter quarter,
                                  @RequestParam UUID cycleId,
-                                 @RequestBody Map<String, Object> body) {
+                                 @Valid @RequestBody AchievementRequest body) {
         return achievements.upsert(security.requireUser(), goalId, quarter, cycleId, body);
     }
 
@@ -43,7 +45,7 @@ public class AchievementController {
     }
 
     @PostMapping("/achievements/{id}/comments")
-    public CheckinCommentDto addComment(@PathVariable UUID id, @RequestBody Map<String, String> body) {
-        return achievements.addComment(security.requireUser(), id, body.get("comment"));
+    public CheckinCommentDto addComment(@PathVariable UUID id, @Valid @RequestBody CommentRequest body) {
+        return achievements.addComment(security.requireUser(), id, body.comment());
     }
 }

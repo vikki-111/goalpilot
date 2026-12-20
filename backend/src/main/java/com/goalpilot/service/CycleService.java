@@ -5,8 +5,8 @@ import com.goalpilot.repo.CycleRepository;
 import com.goalpilot.security.CurrentUser;
 import com.goalpilot.security.SecurityService;
 import com.goalpilot.web.dto.Dtos.CycleDto;
+import com.goalpilot.web.dto.Requests.CycleRequest;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -47,24 +47,24 @@ public class CycleService {
     }
 
     @Transactional
-    public CycleDto create(CurrentUser actor, Map<String, Object> body) {
+    public CycleDto create(CurrentUser actor, CycleRequest body) {
         security.assertAdmin(actor);
         Cycle cycle = new Cycle();
         apply(cycle, body);
-        if (Boolean.parseBoolean(String.valueOf(body.get("isActive")))) {
-            cycles.findAll().forEach(c -> c.setActive(false));
+        if (Boolean.TRUE.equals(body.isActive())) {
+            cycles.deactivateAll();
         }
         return CycleDto.of(cycles.save(cycle));
     }
 
     @Transactional
-    public CycleDto update(CurrentUser actor, UUID cycleId, Map<String, Object> body) {
+    public CycleDto update(CurrentUser actor, UUID cycleId, CycleRequest body) {
         security.assertAdmin(actor);
         Cycle cycle = cycles.findById(cycleId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cycle not found"));
         apply(cycle, body);
-        if (Boolean.parseBoolean(String.valueOf(body.get("isActive")))) {
-            cycles.findAll().forEach(c -> c.setActive(c.getId().equals(cycleId)));
+        if (Boolean.TRUE.equals(body.isActive())) {
+            cycles.activateExclusively(cycleId);
         }
         return CycleDto.of(cycles.save(cycle));
     }
@@ -75,16 +75,14 @@ public class CycleService {
         cycles.deleteById(cycleId);
     }
 
-    private void apply(Cycle cycle, Map<String, Object> body) {
-        if (body.get("label") != null) cycle.setLabel(String.valueOf(body.get("label")));
-        if (body.get("year") != null) cycle.setYear(Integer.parseInt(String.valueOf(body.get("year"))));
-        if (body.get("goalSettingOpens") != null) {
-            cycle.setGoalSettingOpens(java.time.LocalDate.parse(String.valueOf(body.get("goalSettingOpens"))));
-        }
-        if (body.get("q1Opens") != null) cycle.setQ1Opens(java.time.LocalDate.parse(String.valueOf(body.get("q1Opens"))));
-        if (body.get("q2Opens") != null) cycle.setQ2Opens(java.time.LocalDate.parse(String.valueOf(body.get("q2Opens"))));
-        if (body.get("q3Opens") != null) cycle.setQ3Opens(java.time.LocalDate.parse(String.valueOf(body.get("q3Opens"))));
-        if (body.get("q4Opens") != null) cycle.setQ4Opens(java.time.LocalDate.parse(String.valueOf(body.get("q4Opens"))));
-        if (body.get("isActive") != null) cycle.setActive(Boolean.parseBoolean(String.valueOf(body.get("isActive"))));
+    private void apply(Cycle cycle, CycleRequest body) {
+        if (body.label() != null) cycle.setLabel(body.label());
+        if (body.year() != null) cycle.setYear(body.year());
+        if (body.goalSettingOpens() != null) cycle.setGoalSettingOpens(body.goalSettingOpens());
+        if (body.q1Opens() != null) cycle.setQ1Opens(body.q1Opens());
+        if (body.q2Opens() != null) cycle.setQ2Opens(body.q2Opens());
+        if (body.q3Opens() != null) cycle.setQ3Opens(body.q3Opens());
+        if (body.q4Opens() != null) cycle.setQ4Opens(body.q4Opens());
+        if (body.isActive() != null) cycle.setActive(body.isActive());
     }
 }

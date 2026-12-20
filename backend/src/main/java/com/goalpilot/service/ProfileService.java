@@ -6,8 +6,8 @@ import com.goalpilot.repo.ProfileRepository;
 import com.goalpilot.security.CurrentUser;
 import com.goalpilot.security.SecurityService;
 import com.goalpilot.web.dto.Dtos.ProfileDto;
+import com.goalpilot.web.dto.Requests.ProfilePatch;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -44,6 +44,16 @@ public class ProfileService {
         return profiles.findByRole(UserRole.employee).stream().map(ProfileDto::of).toList();
     }
 
+    /** Direct reports of the caller (admins get every employee). Review fix B4. */
+    @Transactional(readOnly = true)
+    public List<ProfileDto> reports(CurrentUser actor) {
+        security.assertManagerOrAdmin(actor);
+        List<Profile> reports = security.isAdmin(actor)
+                ? profiles.findByRole(UserRole.employee)
+                : profiles.findByManagerId(actor.id());
+        return reports.stream().map(ProfileDto::of).toList();
+    }
+
     @Transactional(readOnly = true)
     public List<ProfileDto> managers() {
         return profiles.findByRole(UserRole.manager).stream().map(ProfileDto::of).toList();
@@ -56,7 +66,7 @@ public class ProfileService {
      * Anything touching role or manager_id is admin-only (fix #1).
      */
     @Transactional
-    public ProfileDto update(CurrentUser actor, UUID targetId, Map<String, Object> patch) {
+    public ProfileDto update(CurrentUser actor, UUID targetId, ProfilePatch patch) {
         Profile target = profiles.findByIdWithManager(targetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Profile not found"));
 
@@ -65,29 +75,21 @@ public class ProfileService {
             security.assertAdmin(actor);
         }
 
-        UserRole newRole = patch.containsKey("role")
-                ? UserRole.valueOf(String.valueOf(patch.get("role")))
-                : target.getRole();
+        UserRole newRole = patch.role() == null ? target.getRole() : patch.role();
+        security.assertCanChangePrivilegedProfileFields(actor, newRole, patch.managerId(), target);
 
-        UUID managerRaw = patch.containsKey("managerId") && patch.get("managerId") != null
-                ? UUID.fromString(String.valueOf(patch.get("managerId")))
-                : null;
-
-        security.assertCanChangePrivilegedProfileFields(actor, newRole, managerRaw, target);
-
-        if (patch.containsKey("fullName") && self) {
-            target.setFullName(String.valueOf(patch.get("fullName")));
+        if (patch.fullName() != null && self) {
+            target.setFullName(patch.fullName());
         }
-        if (patch.containsKey("department")) {
-            target.setDepartment(patch.get("department") == null ? null : String.valueOf(patch.get("department")));
+        if (patch.department() != null) {
+            target.setDepartment(patch.department());
         }
-        if (patch.containsKey("role")) {
+        if (newRole != target.getRole()) {
             target.setRole(newRole);
         }
-        if (patch.containsKey("managerId")) {
-            target.setManager(managerRaw == null ? null
-                    : profiles.findById(managerRaw)
-                            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Manager not found")));
+        if (patch.managerId() != null) {
+            target.setManager(profiles.findById(patch.managerId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Manager not found")));
         }
 
         return ProfileDto.of(profiles.save(target));

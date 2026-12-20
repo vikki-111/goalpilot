@@ -36,12 +36,55 @@ public class ReportService {
                             String thrustArea, String uomType, String target, String quarter,
                             String actual, BigDecimal score, String status) {}
 
+    /** Pivoted per-goal row: one row with q1..q4 columns (the Reports table shape). */
+    public record GoalReportRow(String employee, String department, String goalTitle,
+                                String thrustArea, String uomType, String target,
+                                String q1Actual, String q2Actual, String q3Actual, String q4Actual,
+                                BigDecimal q1Score, BigDecimal q2Score, BigDecimal q3Score,
+                                BigDecimal q4Score) {}
+
+    @Transactional(readOnly = true)
+    public List<GoalReportRow> goalRows(CurrentUser actor, UUID cycleId) {
+        Map<String, GoalReportRow> byGoal = new LinkedHashMap<>();
+        for (ReportRow row : rows(actor, cycleId, false)) {
+            String key = row.employee() + "|" + row.goalTitle();
+            GoalReportRow target = byGoal.get(key);
+            if (target == null) {
+                target = new GoalReportRow(row.employee(), row.department(), row.goalTitle(),
+                        row.thrustArea(), row.uomType(), row.target(), "—", "—", "—", "—",
+                        null, null, null, null);
+                byGoal.put(key, target);
+            }
+            byGoal.put(key, switch (row.quarter()) {
+                case "Q1" -> withQuarter(target, row, 1);
+                case "Q2" -> withQuarter(target, row, 2);
+                case "Q3" -> withQuarter(target, row, 3);
+                case "Q4" -> withQuarter(target, row, 4);
+                default -> target;
+            });
+        }
+        return new ArrayList<>(byGoal.values());
+    }
+
+    private GoalReportRow withQuarter(GoalReportRow r, ReportRow q, int quarter) {
+        return new GoalReportRow(r.employee(), r.department(), r.goalTitle(), r.thrustArea(),
+                r.uomType(), r.target(),
+                quarter == 1 ? q.actual() : r.q1Actual(),
+                quarter == 2 ? q.actual() : r.q2Actual(),
+                quarter == 3 ? q.actual() : r.q3Actual(),
+                quarter == 4 ? q.actual() : r.q4Actual(),
+                quarter == 1 ? q.score() : r.q1Score(),
+                quarter == 2 ? q.score() : r.q2Score(),
+                quarter == 3 ? q.score() : r.q3Score(),
+                quarter == 4 ? q.score() : r.q4Score());
+    }
+
     @Transactional(readOnly = true)
     public List<ReportRow> rows(CurrentUser actor, UUID cycleId, boolean includeEmptyQuarters) {
         security.assertAdmin(actor);
 
         List<GoalSheet> approvedSheets = sheets.findByCycleIdWithEmployee(cycleId).stream()
-                .filter(s -> s.getStatus() == GoalStatus.approved || s.getStatus() == GoalStatus.locked)
+                .filter(s -> s.getStatus() == GoalStatus.approved)
                 .toList();
         if (approvedSheets.isEmpty()) return List.of();
 

@@ -48,4 +48,26 @@ public interface AchievementRepository extends JpaRepository<Achievement, UUID> 
     long countSubmittedForEmployee(@Param("employeeId") UUID employeeId,
                                    @Param("quarter") Quarter quarter,
                                    @Param("cycleId") UUID cycleId);
+
+    /** Distinct employees with at least one submitted achievement, in one query. */
+    @Query("""
+           select distinct a.goal.sheet.employee.id from Achievement a
+           where a.quarter = :quarter
+             and a.cycle.id = :cycleId
+             and a.submittedAt is not null
+             and a.goal.sheet.employee.id in :employeeIds
+           """)
+    List<UUID> findEmployeesWithSubmitted(@Param("employeeIds") Collection<UUID> employeeIds,
+                                          @Param("quarter") Quarter quarter,
+                                          @Param("cycleId") UUID cycleId);
+
+    /** All achievements for a cycle with goal/sheet/employee fetched (analytics). */
+    @Query("""
+           select a from Achievement a
+           join fetch a.goal g
+           join fetch g.sheet s
+           join fetch s.employee e
+           where a.cycle.id = :cycleId
+           """)
+    List<Achievement> findAllForCycle(@Param("cycleId") UUID cycleId);
 }

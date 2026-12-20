@@ -105,7 +105,7 @@ class SecurityServiceTest {
     void employeeCannotApproveOwnSheet() {
         CurrentUser employeeUser = actAs(employeeId, UserRole.employee);
         GoalSheet sheet = sheet(employee, GoalStatus.submitted);
-        assertThatThrownBy(() -> security.assertCanApprove(employeeUser, sheet))
+        assertThatThrownBy(() -> security.assertCanReview(employeeUser, sheet))
                 .isInstanceOf(AccessDeniedException.class)
                 .hasMessageContaining("manager or an admin");
     }
@@ -113,26 +113,26 @@ class SecurityServiceTest {
     @Test
     void managerOfEmployeeCanApprove() {
         CurrentUser managerUser = actAs(managerId, UserRole.manager);
-        security.assertCanApprove(managerUser, sheet(employee, GoalStatus.submitted));
+        security.assertCanReview(managerUser, sheet(employee, GoalStatus.submitted));
     }
 
     @Test
     void unrelatedManagerCannotApprove() {
         CurrentUser otherManager = actAs(otherManagerId, UserRole.manager);
-        assertThatThrownBy(() -> security.assertCanApprove(otherManager, sheet(employee, GoalStatus.submitted)))
+        assertThatThrownBy(() -> security.assertCanReview(otherManager, sheet(employee, GoalStatus.submitted)))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
     void adminCanApproveAnySheet() {
         CurrentUser adminUser = actAs(adminId, UserRole.admin);
-        security.assertCanApprove(adminUser, sheet(employee, GoalStatus.submitted));
+        security.assertCanReview(adminUser, sheet(employee, GoalStatus.submitted));
     }
 
     @Test
     void onlySubmittedSheetsCanBeApproved() {
         CurrentUser managerUser = actAs(managerId, UserRole.manager);
-        assertThatThrownBy(() -> security.assertCanApprove(managerUser, sheet(employee, GoalStatus.draft)))
+        assertThatThrownBy(() -> security.assertCanReview(managerUser, sheet(employee, GoalStatus.draft)))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -159,7 +159,8 @@ class SecurityServiceTest {
 
     @Test
     void lockedSheetIsImmutableForEmployeeButNotManager() {
-        GoalSheet locked = sheet(employee, GoalStatus.locked);
+        // Locks are expressed by lockedAt, not by a separate status value.
+        GoalSheet locked = sheet(employee, GoalStatus.approved);
         when(locked.getLockedAt()).thenReturn(java.time.Instant.now());
 
         assertThat(security.canEditGoals(actAs(employeeId, UserRole.employee), locked)).isFalse();

@@ -23,6 +23,15 @@ public class ApiExceptionHandler {
                 .body(Map.of("error", ex.getMessage() == null ? "Forbidden" : ex.getMessage()));
     }
 
+    /** Malformed or invalid request bodies are a client error, never a 500. */
+    @ExceptionHandler({org.springframework.web.bind.MethodArgumentNotValidException.class,
+            org.springframework.http.converter.HttpMessageNotReadableException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
+    ResponseEntity<Map<String, String>> handleBadRequest(Exception ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("error", "Invalid request payload"));
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     ResponseEntity<Map<String, String>> handleState(IllegalStateException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)

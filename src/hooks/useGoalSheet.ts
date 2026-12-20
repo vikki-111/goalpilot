@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { endpoints, type GoalWithThrustArea } from '@/lib/endpoints';
-import { fetchGoalsBySheet, fetchGoalSheetByEmployee } from '@/lib/supabase-helpers';
+import { isNotFound } from '@/lib/api';
 import type { GoalStatus, Cycle, ThrustArea } from '@/types';
 
 type GoalWithThrust = GoalWithThrustArea;
@@ -24,9 +24,14 @@ export function useGoalSheet(employeeId: string, cycleId: string) {
   return useQuery({
     queryKey: ['goal-sheet', employeeId, cycleId],
     queryFn: async () => {
-      const sheet = await fetchGoalSheetByEmployee(employeeId, cycleId);
+      const sheet = await endpoints.goalSheets
+        .forEmployee(employeeId, cycleId)
+        .catch((error) => {
+          if (isNotFound(error)) return null;
+          throw error;
+        });
       if (!sheet) return null;
-      const goals = await fetchGoalsBySheet(sheet.id);
+      const goals = await endpoints.goals.forSheet(sheet.id);
       return { sheet, goals: goals as GoalWithThrust[] };
     },
     enabled: !!employeeId && !!cycleId,
@@ -37,11 +42,10 @@ export function useUpsertGoalSheet() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ employeeId, cycleId, status }: {
+    mutationFn: async ({ employeeId, cycleId }: {
       employeeId: string;
       cycleId: string;
-      status?: GoalStatus;
-    }) => endpoints.goalSheets.upsert(employeeId, cycleId, status ?? 'draft'),
+    }) => endpoints.goalSheets.upsert(employeeId, cycleId),
     onSuccess: (_, { employeeId, cycleId }) => {
       queryClient.invalidateQueries({ queryKey: ['goal-sheet', employeeId, cycleId] });
     },
@@ -88,7 +92,6 @@ export function useUpdateGoalSheetStatus() {
       sheetId: string;
       status: GoalStatus;
       managerComment?: string;
-      approvedBy?: string;
     }) => {
       switch (status) {
         case 'approved':

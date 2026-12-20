@@ -34,7 +34,7 @@ export function MyAchievements() {
   const canEditQuarter = canUpdateAchievement(activeWindow, selectedQuarter);
 
   const goals = sheetData?.goals ?? [];
-  const approvedGoals = goals.filter(() => sheetData?.sheet.status === 'approved' || sheetData?.sheet.status === 'locked');
+  const approvedGoals = goals.filter(() => sheetData?.sheet.status === 'approved');
 
   const getAchievementForGoal = useMemo(() => {
     return (goalId: string): Achievement | null => {

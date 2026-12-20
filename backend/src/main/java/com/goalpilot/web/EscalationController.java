@@ -4,8 +4,8 @@ import com.goalpilot.security.SecurityService;
 import com.goalpilot.service.EscalationService;
 import com.goalpilot.web.dto.Dtos.EscalationLogDto;
 import com.goalpilot.web.dto.Dtos.EscalationRuleDto;
+import com.goalpilot.web.dto.Requests.EscalationRulePatch;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
 
@@ -27,11 +27,8 @@ public class EscalationController {
     }
 
     @PatchMapping("/rules/{id}")
-    public EscalationRuleDto updateRule(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
-        Integer threshold = body.get("thresholdDays") == null ? null
-                : Integer.valueOf(String.valueOf(body.get("thresholdDays")));
-        Boolean active = body.get("isActive") == null ? null : Boolean.valueOf(String.valueOf(body.get("isActive")));
-        return escalation.updateRule(security.requireUser(), id, threshold, active);
+    public EscalationRuleDto updateRule(@PathVariable UUID id, @RequestBody EscalationRulePatch body) {
+        return escalation.updateRule(security.requireUser(), id, body.thresholdDays(), body.isActive());
     }
 
     @GetMapping("/log")

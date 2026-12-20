@@ -1,16 +1,15 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { endpoints } from '@/lib/endpoints';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
-import { Users, Save, Building2, AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { Users, Save, Building2, AlertTriangle } from 'lucide-react';
 import type { Profile, UserRole } from '@/types';
 
 interface EditableProfile extends Profile {
@@ -26,7 +25,6 @@ export function OrgManager() {
     role: 'employee',
     manager_id: null,
   });
-  const [newDept, setNewDept] = useState('');
 
   const { data: profiles, isLoading } = useQuery({
     queryKey: ['all-profiles'],
@@ -44,14 +42,9 @@ export function OrgManager() {
 
   const departments = Array.from(new Set(profiles?.map((p) => p.department).filter((d): d is string => Boolean(d)) ?? []));
 
-  const { data: incompleteAzureCount } = useQuery({
-    queryKey: ['incomplete-azure-profiles'],
-    queryFn: async () => {
-      const all = await endpoints.profiles.list();
-      return all.filter((p) => !p.department && !p.manager_id && p.role !== 'admin').length;
-    },
-    refetchInterval: 30000,
-  });
+  const incompleteProfilesCount = useMemo(() => (profiles ?? []).filter(
+    (p) => !p.department && !p.manager_id && p.role !== 'admin',
+  ).length, [profiles]);
 
   const updateProfile = useMutation({
     mutationFn: async ({ id, department, role, manager_id }: { id: string; department: string; role: UserRole; manager_id: string | null }) => {
@@ -65,33 +58,6 @@ export function OrgManager() {
       queryClient.invalidateQueries({ queryKey: ['all-profiles'] });
       setEditingId(null);
       toast({ title: 'Profile updated', variant: 'success' });
-    },
-  });
-
-  const addDepartment = useMutation({
-    mutationFn: async (name: string) => {
-      const trimmed = name.trim();
-      if (!trimmed) throw new Error('Department name is required');
-      const existing = profiles?.find((p) => p.department?.toLowerCase() === trimmed.toLowerCase());
-      if (existing) throw new Error('Department already exists');
-      await endpoints.profiles.assignDepartment(trimmed);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['all-profiles'] });
-      setNewDept('');
-      toast({ title: 'Department added', variant: 'success' });
-    },
-  });
-
-  const removeDepartment = useMutation({
-    mutationFn: async (name: string) => {
-      const usersInDept = profiles?.filter((p) => p.department === name) ?? [];
-      if (usersInDept.length > 0) throw new Error(`Cannot remove: ${usersInDept.length} user(s) assigned`);
-      await endpoints.profiles.removeDepartment(name);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['all-profiles'] });
-      toast({ title: 'Department removed', variant: 'success' });
     },
   });
 
@@ -117,11 +83,11 @@ export function OrgManager() {
         <p className="text-muted-foreground mt-1">Manage departments, roles, and reporting structure</p>
       </div>
 
-      {incompleteAzureCount !== undefined && incompleteAzureCount > 0 && (
+      {incompleteProfilesCount !== undefined && incompleteProfilesCount > 0 && (
         <Alert className="border-amber-400 bg-amber-50 text-amber-900">
           <AlertTriangle className="h-4 w-4 text-amber-600" />
           <AlertTitle className="font-semibold text-amber-900">
-            {incompleteAzureCount} user{incompleteAzureCount > 1 ? 's' : ''} signed in via Microsoft have incomplete profiles
+            {incompleteProfilesCount} user{incompleteProfilesCount > 1 ? 's' : ''} have incomplete profiles (no department or manager)
           </AlertTitle>
           <AlertDescription className="text-amber-800">
             Review and assign departments and managers below.
@@ -138,42 +104,22 @@ export function OrgManager() {
         </CardHeader>
         <CardContent>
           <div className="flex flex-wrap gap-2 items-center">
-            {departments.map((dept) => (
-              <Badge key={dept} variant="secondary" className="flex items-center gap-1 px-3 py-1.5">
-                {dept}
-                <button
-                  onClick={() => removeDepartment.mutate(dept)}
-                  className="ml-1 text-muted-foreground hover:text-destructive transition-colors"
-                  title={`Remove ${dept}`}
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </Badge>
-            ))}
-            <div className="flex items-center gap-2 ml-2">
-              <Input
-                value={newDept}
-                onChange={(e) => setNewDept(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && newDept.trim()) {
-                    addDepartment.mutate(newDept);
-                  }
-                }}
-                placeholder="New department..."
-                className="h-8 w-40"
-                disabled={addDepartment.isPending}
-              />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => addDepartment.mutate(newDept)}
-                disabled={!newDept.trim() || addDepartment.isPending}
-              >
-                <Plus className="h-3 w-3 mr-1" />
-                Add
-              </Button>
-            </div>
+            {departments.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No departments yet. Assign one to a user below.
+              </p>
+            ) : (
+              departments.map((dept) => (
+                <Badge key={dept} variant="secondary" className="px-3 py-1.5">
+                  {dept}
+                </Badge>
+              ))
+            )}
           </div>
+          <p className="text-xs text-muted-foreground mt-3">
+            Departments are derived from users&apos; profiles. To add or remove one, edit the
+            department field on the people below.
+          </p>
         </CardContent>
       </Card>
 

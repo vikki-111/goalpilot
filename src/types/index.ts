@@ -1,6 +1,6 @@
 export type UserRole = 'employee' | 'manager' | 'admin';
 export type UomType = 'min' | 'max' | 'timeline' | 'zero';
-export type GoalStatus = 'draft' | 'submitted' | 'approved' | 'returned' | 'locked';
+export type GoalStatus = 'draft' | 'submitted' | 'approved' | 'returned';
 export type CheckinStatus = 'not_started' | 'on_track' | 'completed';
 export type Quarter = 'Q1' | 'Q2' | 'Q3' | 'Q4';
 export type ActiveWindow = 'goal_setting' | 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'none';
@@ -12,7 +12,7 @@ export interface Profile {
   role: UserRole;
   department: string | null;
   manager_id: string | null;
-  created_at: string;
+  created_at?: string;
 }
 
 export interface Cycle {
@@ -25,14 +25,14 @@ export interface Cycle {
   q3_opens: string;
   q4_opens: string;
   is_active: boolean;
-  created_at: string;
+  created_at?: string;
 }
 
 export interface ThrustArea {
   id: string;
   name: string;
-  cycle_id: string;
-  created_at: string;
+  cycle_id: string | null;
+  created_at?: string;
 }
 
 export interface GoalSheet {
@@ -45,7 +45,7 @@ export interface GoalSheet {
   approved_by: string | null;
   manager_comment: string | null;
   locked_at: string | null;
-  created_at: string;
+  created_at?: string;
 }
 
 export interface Goal {
@@ -62,7 +62,7 @@ export interface Goal {
   shared_parent_id: string | null;
   is_readonly_title: boolean;
   sort_order: number;
-  created_at: string;
+  created_at?: string;
 }
 
 export interface Achievement {
@@ -76,7 +76,7 @@ export interface Achievement {
   score: number | null;
   employee_note: string | null;
   submitted_at: string | null;
-  created_at: string;
+  created_at?: string;
 }
 
 export interface CheckinComment {
@@ -84,7 +84,7 @@ export interface CheckinComment {
   achievement_id: string;
   manager_id: string | null;
   comment: string;
-  created_at: string;
+  created_at?: string;
 }
 
 export interface AuditLog {
@@ -95,7 +95,7 @@ export interface AuditLog {
   action: string;
   before_state: Record<string, unknown> | null;
   after_state: Record<string, unknown> | null;
-  created_at: string;
+  created_at?: string;
 }
 
 export interface GoalFormData {

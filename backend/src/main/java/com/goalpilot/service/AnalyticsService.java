@@ -4,6 +4,7 @@ import com.goalpilot.domain.*;
 import com.goalpilot.repo.*;
 import com.goalpilot.web.dto.Dtos.*;
 import java.math.BigDecimal;
+import java.util.UUID;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,23 +16,23 @@ public class AnalyticsService {
     private final GoalRepository goals;
     private final GoalSheetRepository sheets;
     private final ProfileRepository profiles;
-    private final ThrustAreaRepository thrustAreas;
+    private final CycleRepository cycles;
 
     public AnalyticsService(AchievementRepository achievements, GoalRepository goals,
                             GoalSheetRepository sheets, ProfileRepository profiles,
-                            ThrustAreaRepository thrustAreas) {
+                            CycleRepository cycles) {
         this.achievements = achievements;
         this.goals = goals;
         this.sheets = sheets;
         this.profiles = profiles;
-        this.thrustAreas = thrustAreas;
+        this.cycles = cycles;
     }
 
     /** Average score per department per quarter. */
     @Transactional(readOnly = true)
     public List<QoQPoint> qoq() {
         Map<String, Map<Quarter, List<BigDecimal>>> byDept = new LinkedHashMap<>();
-        for (Achievement a : achievements.findAll()) {
+        for (Achievement a : achievements.findAllForCycle(activeCycleId())) {
             String dept = departmentOf(a.getGoal().getSheet().getEmployee());
             byDept.computeIfAbsent(dept, d -> new EnumMap<>(Quarter.class))
                     .computeIfAbsent(a.getQuarter(), q -> new ArrayList<>())
@@ -46,18 +47,29 @@ public class AnalyticsService {
         return points;
     }
 
-    /** Per-employee average by quarter - rendered as an HTML table on the client. */
-    @Transactional(readOnly = true)
-    public List<HeatmapRow> heatmap() {
-        Map<UUID, Map<Quarter, List<BigDecimal>>> byEmployee = new LinkedHashMap<>();
-        Map<UUID, Profile> people = new HashMap<>();
-        for (Achievement a : achievements.findAll()) {
-            Profile employee = a.getGoal().getSheet().getEmployee();
-            people.put(employee.getId(), employee);
-            byEmployee.computeIfAbsent(employee.getId(), id -> new EnumMap<>(Quarter.class))
+    /** Scores grouped per entity and quarter; the shared shape behind qoq and heatmap. */
+    private <K> Map<K, Map<Quarter, List<BigDecimal>>> groupByQuarter(
+            List<Achievement> rows, java.util.function.Function<Achievement, K> key) {
+        Map<K, Map<Quarter, List<BigDecimal>>> grouped = new LinkedHashMap<>();
+        for (Achievement a : rows) {
+            grouped.computeIfAbsent(key.apply(a), k -> new EnumMap<>(Quarter.class))
                     .computeIfAbsent(a.getQuarter(), q -> new ArrayList<>())
                     .add(a.getScore());
         }
+        return grouped;
+    }
+
+    /** Per-employee average by quarter - rendered as an HTML table on the client. */
+    @Transactional(readOnly = true)
+    public List<HeatmapRow> heatmap() {
+        List<Achievement> rows = achievements.findAllForCycle(activeCycleId());
+        Map<UUID, Profile> people = new HashMap<>();
+        for (Achievement a : rows) {
+            Profile employee = a.getGoal().getSheet().getEmployee();
+            people.put(employee.getId(), employee);
+        }
+        Map<UUID, Map<Quarter, List<BigDecimal>>> byEmployee =
+                groupByQuarter(rows, a -> a.getGoal().getSheet().getEmployee().getId());
         return byEmployee.entrySet().stream()
                 .map(e -> {
                     Profile p = people.get(e.getKey());
@@ -74,7 +86,7 @@ public class AnalyticsService {
     public Distribution distribution() {
         Map<String, Integer> byThrust = new LinkedHashMap<>();
         Map<String, Integer> byUom = new LinkedHashMap<>();
-        for (Goal g : goals.findAll()) {
+        for (Goal g : goals.findAllForCycle(activeCycleId())) {
             String thrust = g.getThrustArea() == null ? "Unassigned" : g.getThrustArea().getName();
             byThrust.merge(thrust, 1, Integer::sum);
             byUom.merge(g.getUomType().name(), 1, Integer::sum);
@@ -91,7 +103,7 @@ public class AnalyticsService {
             List<UUID> reportIds = profiles.findByManagerId(manager.getId()).stream().map(Profile::getId).toList();
             if (reportIds.isEmpty()) continue;
             List<UUID> sheetIds = sheets.findByEmployeeIdInAndStatusIn(reportIds,
-                            List.of(GoalStatus.approved, GoalStatus.locked)).stream()
+                            List.of(GoalStatus.approved)).stream()
                     .map(GoalSheet::getId).toList();
             if (sheetIds.isEmpty()) {
                 result.add(new ManagerEffectiveness(manager.getFullName(), 0, 0, 0));
@@ -106,6 +118,11 @@ public class AnalyticsService {
                     total == 0 ? 0 : Math.round(completed * 100f / total), completed, total));
         }
         return result;
+    }
+
+    private UUID activeCycleId() {
+        return cycles.findFirstByActiveTrueOrderByCreatedAtDesc()
+                .orElseThrow(() -> new IllegalStateException("No active cycle")).getId();
     }
 
     private String departmentOf(Profile p) {

@@ -1,6 +1,17 @@
 -- =====================================================
--- AtomQuest Portal — Complete Supabase Schema
--- Run this entire file in the Supabase SQL Editor
+-- GoalPilot — LEGACY Supabase schema (NOT APPLIED)
+--
+-- This file documents the previous Supabase deployment and the SQL hardening
+-- (privilege-escalation trigger, approval guard, unforgeable audit log) that was
+-- validated against Postgres 16 with a stub auth schema.
+--
+-- It is NOT applied to the database the Spring Boot API owns: it depends on
+-- auth.users/auth.uid(), which only exist inside Supabase. The schema of record is
+-- backend/src/main/resources/db/migration/V1__schema.sql, and the authorization
+-- rules of record are backend/.../security/SecurityService.java.
+--
+-- Do not extend this file. If a Supabase deployment is reintroduced, move it back
+-- to being the canonical source in the same change.
 -- =====================================================
 
 -- ENUMS
@@ -620,4 +631,3 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function handle_new_user();
 
--- End of schema — do not edit below this line.

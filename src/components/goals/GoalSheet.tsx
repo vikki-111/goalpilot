@@ -13,7 +13,7 @@ import { validateGoalSheet, GOAL_RULES } from '@/lib/validation';
 import { getActiveWindow, canSubmitGoals } from '@/lib/cycle';
 import { notifyGoalSubmitted } from '@/lib/teams';
 import { useToast } from '@/hooks/use-toast';
-import { insertGoal, updateGoal, deleteGoal, fetchGoalsBySheet } from '@/lib/supabase-helpers';
+import { endpoints } from '@/lib/endpoints';
 import type { Goal } from '@/types';
 
 interface GoalWithThrust extends Goal {
@@ -90,9 +90,9 @@ export function GoalSheet() {
 
     try {
       if (editingId) {
-        await updateGoal(editingId, goalData);
+        await endpoints.goals.update(editingId, goalData);
       } else {
-        await insertGoal(goalData);
+        await endpoints.goals.create(goalData as unknown as Record<string, unknown>);
       }
       setIsNewOpen(false);
       setEditingId(null);
@@ -106,7 +106,7 @@ export function GoalSheet() {
 
   const handleDeleteGoal = async (id: string) => {
     try {
-      await deleteGoal(id);
+      await endpoints.goals.remove(id);
       await refetch();
       toast({ title: 'Goal deleted', variant: 'success' });
     } catch (err) {
@@ -123,7 +123,7 @@ export function GoalSheet() {
     if (!sheet?.id) return;
 
     try {
-      const existingGoals = await fetchGoalsBySheet(sheet.id);
+      const existingGoals = await endpoints.goals.forSheet(sheet.id);
       const goalsToSubmit = existingGoals.map((g) => ({
         sheet_id: g.sheet_id,
         thrust_area_id: g.thrust_area_id,

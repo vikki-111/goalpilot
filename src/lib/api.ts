@@ -63,6 +63,11 @@ export const api = {
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 };
 
+/** True when the API reported the resource as missing (used instead of regex on messages). */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
 /** Wraps an async operation so React Query sees a normal Error with the API message. */
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;

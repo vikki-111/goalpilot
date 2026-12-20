@@ -138,7 +138,7 @@ export function AuditLog() {
                   {logs?.map((log) => (
                     <TableRow key={log.id}>
                       <TableCell className="text-xs whitespace-nowrap">
-                        {new Date(log.created_at).toLocaleString()}
+                        {log.created_at ? new Date(log.created_at).toLocaleString() : '—'}
                       </TableCell>
                       <TableCell>{log.actor_name ?? 'System'}</TableCell>
                       <TableCell>

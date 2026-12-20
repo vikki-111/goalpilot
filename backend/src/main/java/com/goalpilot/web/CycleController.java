@@ -4,6 +4,7 @@ import com.goalpilot.security.SecurityService;
 import com.goalpilot.service.CycleService;
 import com.goalpilot.service.ThrustAreaService;
 import com.goalpilot.web.dto.Dtos.CycleDto;
+import com.goalpilot.web.dto.Requests.CycleRequest;
 import com.goalpilot.web.dto.Dtos.ThrustAreaDto;
 import java.util.List;
 import java.util.UUID;
@@ -39,12 +40,12 @@ public class CycleController {
     }
 
     @PostMapping("/cycles")
-    public CycleDto create(@RequestBody java.util.Map<String, Object> body) {
+    public CycleDto create(@RequestBody CycleRequest body) {
         return cycles.create(security.requireUser(), body);
     }
 
     @PatchMapping("/cycles/{id}")
-    public CycleDto update(@PathVariable UUID id, @RequestBody java.util.Map<String, Object> body) {
+    public CycleDto update(@PathVariable UUID id, @RequestBody CycleRequest body) {
         return cycles.update(security.requireUser(), id, body);
     }
 

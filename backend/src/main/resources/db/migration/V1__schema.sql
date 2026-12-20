@@ -6,7 +6,7 @@ create extension if not exists pgcrypto;
 
 create type user_role as enum ('employee', 'manager', 'admin');
 create type uom_type as enum ('min', 'max', 'timeline', 'zero');
-create type goal_status as enum ('draft', 'submitted', 'approved', 'returned', 'locked');
+create type goal_status as enum ('draft', 'submitted', 'approved', 'returned');
 create type checkin_status as enum ('not_started', 'on_track', 'completed');
 create type quarter as enum ('Q1', 'Q2', 'Q3', 'Q4');
 

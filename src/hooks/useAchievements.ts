@@ -58,7 +58,6 @@ export function useAddCheckinComment() {
     mutationFn: async ({ achievementId, comment }: {
       achievementId: string;
       comment: string;
-      managerId?: string;
     }) => endpoints.achievements.addComment(achievementId, comment),
     onSuccess: (_, { achievementId }) => {
       queryClient.invalidateQueries({ queryKey: ['checkin-comments', achievementId] });

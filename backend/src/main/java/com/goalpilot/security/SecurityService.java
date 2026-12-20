@@ -1,6 +1,7 @@
 package com.goalpilot.security;
 
 import com.goalpilot.domain.GoalSheet;
+import com.goalpilot.domain.GoalStatus;
 import com.goalpilot.domain.Profile;
 import com.goalpilot.domain.UserRole;
 import com.goalpilot.repo.ProfileRepository;
@@ -72,26 +73,15 @@ public class SecurityService {
     }
 
     /**
-     * Approval gate (fix #2): only the employee's manager or an admin may approve, and
-     * only from "submitted". Employees may never stamp approval metadata on themselves.
+     * Approval gate (fix #2): only the employee's manager or an admin may move a submitted
+     * sheet, and only while it is still "submitted". Covers both approve and return.
      */
-    public void assertCanApprove(CurrentUser user, GoalSheet sheet) {
-        boolean allowed = isAdmin(user) || manages(user, sheet.getEmployee());
-        if (!allowed) {
-            throw new AccessDeniedException("Only the employee's manager or an admin may approve a goal sheet");
+    public void assertCanReview(CurrentUser user, GoalSheet sheet) {
+        if (!isAdmin(user) && !manages(user, sheet.getEmployee())) {
+            throw new AccessDeniedException("Only the employee's manager or an admin may review a goal sheet");
         }
-        if (sheet.getStatus() != com.goalpilot.domain.GoalStatus.submitted) {
-            throw new IllegalStateException("Only submitted goal sheets can be approved");
-        }
-    }
-
-    public void assertCanReturn(CurrentUser user, GoalSheet sheet) {
-        boolean allowed = isAdmin(user) || manages(user, sheet.getEmployee());
-        if (!allowed) {
-            throw new AccessDeniedException("Only the employee's manager or an admin may return a goal sheet");
-        }
-        if (sheet.getStatus() != com.goalpilot.domain.GoalStatus.submitted) {
-            throw new IllegalStateException("Only submitted goal sheets can be returned");
+        if (sheet.getStatus() != GoalStatus.submitted) {
+            throw new IllegalStateException("Only submitted goal sheets can be reviewed");
         }
     }
 
@@ -108,13 +98,6 @@ public class SecurityService {
                 && (existing.getManager() == null || !existing.getManager().getId().equals(newManagerId));
         if ((roleChanged || managerChanged) && !isAdmin(user)) {
             throw new AccessDeniedException("Only admins may change role or manager_id");
-        }
-    }
-
-    /** A locked sheet is immutable except through the explicit admin unlock path. */
-    public void assertNotLocked(GoalSheet sheet) {
-        if (sheet.getLockedAt() != null) {
-            throw new IllegalStateException("Goal sheet is locked");
         }
     }
 

@@ -71,9 +71,10 @@ of state is a cache of the server or the actual source of truth. Keeping the
 boundary explicit avoids that class of bug.
 
 **Roles are data, and only admins can change them.** `profiles.role` and
-`profiles.manager_id` are ordinary columns, but every write path to them is gated:
-the API rejects non-admin changes, and the old database trigger is retained in
-`supabase/schema.sql` as defence-in-depth for direct SQL access.
+`profiles.manager_id` are ordinary columns, but every write path to them is gated in
+`SecurityService`. `supabase/schema.sql` is kept only as the legacy Supabase schema
+(RLS + triggers) and is explicitly not applied to the API's database — `SecurityService`
+is the single source of truth for authorization.
 
 ## What it does
 
@@ -191,7 +192,7 @@ backend/                 # Spring Boot API
 │   └── web/             # thin controllers + DTOs
 └── src/main/resources/db/migration/   # Flyway schema
 
-supabase/                # legacy Postgres SQL retained as reference / direct-SQL hardening
+supabase/                # LEGACY Supabase schema (not applied; see its header)
 docs/screenshots/        # UI captures used by the Screenshots section
 ```
 

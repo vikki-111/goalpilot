@@ -50,7 +50,7 @@ public class EscalationService {
     @Transactional
     public EscalationRuleDto updateRule(CurrentUser actor, UUID ruleId, Integer thresholdDays, Boolean active) {
         security.assertAdmin(actor);
-        EscalationRule rule = rules.findById(ruleId).orElseThrow(() -> notFound("Rule"));
+        EscalationRule rule = rules.findById(ruleId).orElseThrow(() -> NotFound.of("Rule"));
         if (thresholdDays != null && thresholdDays >= 1) rule.setThresholdDays(thresholdDays);
         if (active != null) rule.setActive(active);
         return EscalationRuleDto.of(rules.save(rule));
@@ -70,7 +70,7 @@ public class EscalationService {
     @Transactional
     public void resolve(CurrentUser actor, UUID logId) {
         security.assertAdmin(actor);
-        EscalationLog entry = log.findById(logId).orElseThrow(() -> notFound("Escalation log"));
+        EscalationLog entry = log.findById(logId).orElseThrow(() -> NotFound.of("Escalation log"));
         entry.setResolved(true);
         log.save(entry);
     }
@@ -85,28 +85,30 @@ public class EscalationService {
         int updated = 0;
         Instant now = Instant.now();
         Quarter currentQuarter = activeQuarter(cycle, now);
+        // One fetch for the whole scan instead of re-querying per rule.
+        List<GoalSheet> cycleSheets = sheets.findByCycleIdWithEmployee(cycle.getId());
 
         for (EscalationRule rule : rules.findByActiveTrue()) {
             switch (rule.getRuleType()) {
                 case "goal_not_submitted" -> {
-                    for (GoalSheet sheet : sheets.findByCycleIdWithEmployee(cycle.getId())) {
+                    for (GoalSheet sheet : cycleSheets) {
                         if (sheet.getStatus() != GoalStatus.draft && sheet.getStatus() != GoalStatus.returned) continue;
                         int level = level(rule.getThresholdDays(),
                                 cycle.getGoalSettingOpens().atStartOfDay().toInstant(java.time.ZoneOffset.UTC), now);
                         if (level == 0) continue;
-                        Outcome o = upsert(rule, sheet.getEmployee(), managerOf(sheet.getEmployee()),
+                        Outcome o = upsert(rule, sheet.getEmployee(), sheet.getEmployee().getManager(),
                                 cycle, null, level);
                         created += o.created ? 1 : 0;
                         updated += o.updated ? 1 : 0;
                     }
                 }
                 case "goal_not_approved" -> {
-                    for (GoalSheet sheet : sheets.findByCycleIdWithEmployee(cycle.getId())) {
+                    for (GoalSheet sheet : cycleSheets) {
                         if (sheet.getStatus() != GoalStatus.submitted) continue;
                         Instant event = sheet.getSubmittedAt() != null ? sheet.getSubmittedAt() : sheet.getCreatedAt();
                         int level = level(rule.getThresholdDays(), event, now);
                         if (level == 0) continue;
-                        Outcome o = upsert(rule, sheet.getEmployee(), managerOf(sheet.getEmployee()),
+                        Outcome o = upsert(rule, sheet.getEmployee(), sheet.getEmployee().getManager(),
                                 cycle, null, level);
                         created += o.created ? 1 : 0;
                         updated += o.updated ? 1 : 0;
@@ -155,10 +157,6 @@ public class EscalationService {
         return new Outcome(true, false);
     }
 
-    private Profile managerOf(Profile employee) {
-        return employee.getManager();
-    }
-
     /** 0 = below threshold; 1..3 = escalation level (matches the old checkEscalations). */
     static int level(int thresholdDays, Instant from, Instant now) {
         long days = ChronoUnit.DAYS.between(from, now);
@@ -188,8 +186,4 @@ public class EscalationService {
 
     public record ScanResult(int created, int updated) {}
     private record Outcome(boolean created, boolean updated) {}
-
-    private static ResponseStatusException notFound(String what) {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, what + " not found");
-    }
 }

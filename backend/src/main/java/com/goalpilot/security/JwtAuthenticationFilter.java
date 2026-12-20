@@ -6,7 +6,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -18,11 +17,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
-    private final ProfileLookup profileLookup;
+    private final com.goalpilot.repo.ProfileRepository profiles;
 
-    public JwtAuthenticationFilter(JwtService jwtService, ProfileLookup profileLookup) {
+    public JwtAuthenticationFilter(JwtService jwtService, com.goalpilot.repo.ProfileRepository profiles) {
         this.jwtService = jwtService;
-        this.profileLookup = profileLookup;
+        this.profiles = profiles;
     }
 
     @Override
@@ -32,9 +31,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith("Bearer ")) {
             UUID userId = jwtService.parseUserId(header.substring(7));
             if (userId != null) {
-                profileLookup.findActive(userId).ifPresent(profile -> {
-                    CurrentUser principal = new CurrentUser(profile.id(), profile.email(), profile.role());
-                    var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + profile.role().name().toUpperCase()));
+                profiles.findById(userId).ifPresent(profile -> {
+                    CurrentUser principal = new CurrentUser(profile.getId(), profile.getEmail(), profile.getRole());
+                    var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + profile.getRole().name().toUpperCase()));
                     var auth = new UsernamePasswordAuthenticationToken(principal, null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(auth);
                 });

@@ -13,26 +13,10 @@ import { exportToXlsx, exportToCsv, generateReportFilename, generateCsvFilename 
 import { useToast } from '@/hooks/use-toast';
 import { Download, FileText } from 'lucide-react';
 import type { Quarter } from '@/types';
+import type { GoalReportRow as ReportRow } from '@/lib/endpoints';
 
 const QUARTERS: Quarter[] = ['Q1', 'Q2', 'Q3', 'Q4'];
 
-interface ReportRow {
-  [key: string]: string | number | null;
-  employee: string;
-  department: string;
-  goalTitle: string;
-  thrustArea: string;
-  uomType: string;
-  target: string;
-  q1Actual: string;
-  q2Actual: string;
-  q3Actual: string;
-  q4Actual: string;
-  q1Score: number | null;
-  q2Score: number | null;
-  q3Score: number | null;
-  q4Score: number | null;
-}
 
 export function Reports() {
   const { toast } = useToast();
@@ -42,12 +26,12 @@ export function Reports() {
   const [searchName, setSearchName] = useState('');
 
   const { data: reportData, isLoading } = useQuery({
-    queryKey: ['achievement-report', cycle?.id, filterDepartment, filterQuarter],
+    queryKey: ['achievement-report', cycle?.id],
     queryFn: async () => {
       const rows = await endpoints.reports.goalRows(cycle!.id);
-      return rows.filter((row) =>
-        filterDepartment === 'all' ? true : row.department === filterDepartment,
-      ) as unknown as ReportRow[];
+      return filterDepartment === 'all'
+        ? rows
+        : rows.filter((row) => row.department === filterDepartment);
     },
     enabled: !!cycle,
   });

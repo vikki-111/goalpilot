@@ -39,7 +39,7 @@ export function CheckinView() {
 
   const { data: team, isLoading: teamLoading } = useQuery({
     queryKey: ['manager-reports', profile?.id],
-    queryFn: () => endpoints.profiles.employees(),
+    queryFn: () => endpoints.profiles.reports(),
     enabled: !!profile,
   });
 

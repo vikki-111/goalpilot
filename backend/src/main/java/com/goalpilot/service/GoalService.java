@@ -5,10 +5,13 @@ import com.goalpilot.repo.*;
 import com.goalpilot.security.CurrentUser;
 import com.goalpilot.security.SecurityService;
 import com.goalpilot.web.dto.Dtos.GoalDto;
+import com.goalpilot.web.dto.Requests.GoalRequest;
+import com.goalpilot.web.dto.Requests.GoalRowRequest;
 import com.goalpilot.web.dto.Dtos.GoalSheetDto;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -44,11 +47,11 @@ public class GoalService {
     @Transactional(readOnly = true)
     public GoalSheetDto sheetForEmployee(CurrentUser actor, UUID employeeId, UUID cycleId) {
         Profile employee = profiles.findById(employeeId)
-                .orElseThrow(() -> notFound("Employee"));
+                .orElseThrow(() -> NotFound.of("Employee"));
         security.assertCanAccessEmployee(actor, employee);
         return sheets.findByEmployeeIdAndCycleId(employeeId, cycleId)
                 .map(GoalSheetDto::of)
-                .orElseThrow(() -> notFound("Goal sheet"));
+                .orElseThrow(() -> NotFound.of("Goal sheet"));
     }
 
     @Transactional(readOnly = true)
@@ -77,23 +80,22 @@ public class GoalService {
         return sheets.findByCycleIdWithEmployee(cycleId).stream().map(GoalSheetDto::of).toList();
     }
 
+    /**
+     * Creates or returns the sheet for an employee/cycle. Sheets always start draft;
+     * submission is a separate, validated transition (submit) so this path cannot skip
+     * the weightage check.
+     */
     @Transactional
-    public GoalSheetDto upsertSheet(CurrentUser actor, UUID employeeId, UUID cycleId, GoalStatus status) {
-        Profile employee = profiles.findById(employeeId).orElseThrow(() -> notFound("Employee"));
+    public GoalSheetDto upsertSheet(CurrentUser actor, UUID employeeId, UUID cycleId) {
+        Profile employee = profiles.findById(employeeId).orElseThrow(() -> NotFound.of("Employee"));
         if (!employee.getId().equals(actor.id()) && !security.isAdmin(actor)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Can only create your own sheet");
         }
-        Cycle cycle = cycles.findById(cycleId).orElseThrow(() -> notFound("Cycle"));
-        GoalStatus effective = status == null ? GoalStatus.draft : status;
-        if (effective != GoalStatus.draft && effective != GoalStatus.submitted) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "New sheets must start draft or submitted");
-        }
+        Cycle cycle = cycles.findById(cycleId).orElseThrow(() -> NotFound.of("Cycle"));
         return sheets.findByEmployeeIdAndCycleId(employeeId, cycleId)
-                .map(existing -> {
-                    existing.setStatus(effective);
-                    return GoalSheetDto.of(sheets.save(existing));
-                })
-                .orElseGet(() -> GoalSheetDto.of(sheets.save(new GoalSheet(employee, cycle, effective))));
+                .map(GoalSheetDto::of)
+                .orElseGet(() -> GoalSheetDto.of(
+                        sheets.save(new GoalSheet(employee, cycle, GoalStatus.draft))));
     }
 
     // ---------------------------------------------------------------- goals
@@ -107,7 +109,7 @@ public class GoalService {
 
     /** Replace-all semantics matching the client's submit flow (delete then insert). */
     @Transactional
-    public List<GoalDto> replaceGoals(CurrentUser actor, UUID sheetId, List<Map<String, Object>> rows) {
+    public List<GoalDto> replaceGoals(CurrentUser actor, UUID sheetId, List<GoalRowRequest> rows) {
         GoalSheet sheet = requireSheet(sheetId);
         if (!security.canEditGoals(actor, sheet)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed to edit this sheet");
@@ -126,12 +128,8 @@ public class GoalService {
 
     /** Append one goal to an existing sheet. */
     @Transactional
-    public GoalDto createGoal(CurrentUser actor, Map<String, Object> row) {
-        String sheetIdRaw = first(row, "sheetId", "sheet_id");
-        if (sheetIdRaw == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sheetId is required");
-        }
-        GoalSheet sheet = requireSheet(UUID.fromString(sheetIdRaw));
+    public GoalDto createGoal(CurrentUser actor, UUID sheetId, GoalRowRequest row) {
+        GoalSheet sheet = requireSheet(sheetId);
         if (!security.canEditGoals(actor, sheet)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed to add goals to this sheet");
         }
@@ -142,25 +140,38 @@ public class GoalService {
         return GoalDto.of(saved);
     }
 
+    /** Append several goals in one transaction (shared-goal push). All-or-nothing. */
     @Transactional
-    public GoalDto updateGoal(CurrentUser actor, UUID goalId, Map<String, Object> patch) {
-        Goal goal = goals.findByIdWithSheetAndEmployee(goalId).orElseThrow(() -> notFound("Goal"));
+    public List<GoalDto> createGoals(CurrentUser actor, List<GoalRowRequest> rows) {
+        List<GoalDto> created = new ArrayList<>();
+        for (GoalRowRequest row : rows) {
+            created.add(createGoal(actor, row.sheetId(), row));
+        }
+        return created;
+    }
+
+    @Transactional
+    public GoalDto updateGoal(CurrentUser actor, UUID goalId, GoalRequest patch) {
+        Goal goal = goals.findByIdWithSheetAndEmployee(goalId).orElseThrow(() -> NotFound.of("Goal"));
         GoalSheet sheet = goal.getSheet();
         if (!security.canEditGoals(actor, sheet)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed to edit this goal");
         }
         GoalDto before = GoalDto.of(goal);
-        if (patch.containsKey("title") && !goal.isReadonlyTitle()) {
-            goal.setTitle(String.valueOf(patch.get("title")));
+        if (patch.title() != null && !goal.isReadonlyTitle()) {
+            goal.setTitle(patch.title());
         }
-        if (patch.containsKey("description")) {
-            goal.setDescription(patch.get("description") == null ? null : String.valueOf(patch.get("description")));
+        if (patch.description() != null) {
+            goal.setDescription(patch.description());
         }
-        if (patch.containsKey("weightage") && patch.get("weightage") != null) {
-            goal.setWeightage(new BigDecimal(String.valueOf(patch.get("weightage"))));
+        if (patch.weightage() != null) {
+            if (patch.weightage().signum() < 0 || patch.weightage().compareTo(new BigDecimal("100")) > 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Weightage must be between 0 and 100");
+            }
+            goal.setWeightage(patch.weightage());
         }
-        if (patch.containsKey("sortOrder") && patch.get("sortOrder") != null) {
-            goal.setSortOrder(Integer.parseInt(String.valueOf(patch.get("sortOrder"))));
+        if (patch.sortOrder() != null) {
+            goal.setSortOrder(patch.sortOrder());
         }
         Goal saved = goals.save(goal);
         // Audit only changes to locked entities (fix #4 semantics, now explicit).
@@ -172,7 +183,7 @@ public class GoalService {
 
     @Transactional
     public void deleteGoal(CurrentUser actor, UUID goalId) {
-        Goal goal = goals.findByIdWithSheetAndEmployee(goalId).orElseThrow(() -> notFound("Goal"));
+        Goal goal = goals.findByIdWithSheetAndEmployee(goalId).orElseThrow(() -> NotFound.of("Goal"));
         if (!security.canEditGoals(actor, goal.getSheet())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed to delete this goal");
         }
@@ -204,9 +215,9 @@ public class GoalService {
     @Transactional
     public GoalSheetDto approve(CurrentUser actor, UUID sheetId) {
         GoalSheet sheet = requireSheet(sheetId);
-        security.assertCanApprove(actor, sheet);
+        security.assertCanReview(actor, sheet);
         validateWeightage(goals.findBySheetIdOrderBySortOrder(sheetId));
-        Profile approver = profiles.findById(actor.id()).orElseThrow(() -> notFound("Approver"));
+        Profile approver = profiles.findById(actor.id()).orElseThrow(() -> NotFound.of("Approver"));
         sheet.setStatus(GoalStatus.approved);
         sheet.setApprovedAt(Instant.now());
         sheet.setApprovedBy(approver);
@@ -217,7 +228,7 @@ public class GoalService {
     @Transactional
     public GoalSheetDto returnForRework(CurrentUser actor, UUID sheetId, String comment) {
         GoalSheet sheet = requireSheet(sheetId);
-        security.assertCanReturn(actor, sheet);
+        security.assertCanReview(actor, sheet);
         if (comment == null || comment.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A comment is required");
         }
@@ -244,7 +255,7 @@ public class GoalService {
     // ---------------------------------------------------------------- helpers
 
     public GoalSheet requireSheet(UUID sheetId) {
-        return sheets.findByIdWithEmployee(sheetId).orElseThrow(() -> notFound("Goal sheet"));
+        return sheets.findByIdWithEmployee(sheetId).orElseThrow(() -> NotFound.of("Goal sheet"));
     }
 
     private void validateWeightage(List<Goal> sheetGoals) {
@@ -261,46 +272,13 @@ public class GoalService {
         }
     }
 
-    /** Reads a wire row that may be camelCase (API) or snake_case (existing client models). */
-    private Goal toGoal(GoalSheet sheet, Map<String, Object> row) {
-        String thrustRaw = first(row, "thrustAreaId", "thrust_area_id");
-        ThrustArea thrust = thrustRaw == null ? null
-                : thrustAreas.findById(UUID.fromString(thrustRaw)).orElse(null);
-
-        BigDecimal weightage = decimal(first(row, "weightage"));
-        int sortOrder = first(row, "sortOrder", "sort_order") == null ? 0
-                : Integer.parseInt(first(row, "sortOrder", "sort_order"));
-        UomType uom = first(row, "uomType", "uom_type") == null ? UomType.min
-                : UomType.valueOf(first(row, "uomType", "uom_type"));
-        BigDecimal target = decimal(first(row, "targetValue", "target_value"));
-        String targetDateRaw = first(row, "targetDate", "target_date");
-        java.time.LocalDate targetDate = targetDateRaw == null ? null
-                : java.time.LocalDate.parse(targetDateRaw);
-        boolean shared = Boolean.parseBoolean(String.valueOf(first(row, "isShared", "is_shared")));
-        boolean readonly = Boolean.parseBoolean(
-                String.valueOf(first(row, "isReadonlyTitle", "is_readonly_title")));
-        String description = first(row, "description");
-
-        return new Goal(sheet, thrust,
-                String.valueOf(first(row, "title")),
-                description,
-                uom, target, targetDate, weightage == null ? BigDecimal.ZERO : weightage,
-                shared, readonly, sortOrder);
-    }
-
-    private static String first(Map<String, Object> row, String... keys) {
-        for (String key : keys) {
-            Object value = row.get(key);
-            if (value != null) return String.valueOf(value);
-        }
-        return null;
-    }
-
-    private static BigDecimal decimal(String raw) {
-        return raw == null ? null : new BigDecimal(raw);
-    }
-
-    private static ResponseStatusException notFound(String what) {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, what + " not found");
+    private Goal toGoal(GoalSheet sheet, GoalRowRequest row) {
+        ThrustArea thrust = row.thrustAreaId() == null ? null
+                : thrustAreas.findById(row.thrustAreaId()).orElse(null);
+        return new Goal(sheet, thrust, row.title(), row.description(), row.uomType(),
+                row.targetValue(), row.targetDate(),
+                row.weightage() == null ? BigDecimal.ZERO : row.weightage(),
+                Boolean.TRUE.equals(row.shared()), Boolean.TRUE.equals(row.readonlyTitle()),
+                row.sortOrder() == null ? 0 : row.sortOrder());
     }
 }

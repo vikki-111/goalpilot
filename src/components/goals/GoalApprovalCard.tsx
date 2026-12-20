@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import { endpoints } from '@/lib/endpoints';
 import { useAuth } from '@/hooks/useAuth';
 import { useUpdateGoalSheetStatus } from '@/hooks/useGoalSheet';
-import { updateGoal } from '@/lib/supabase-helpers';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -88,7 +87,7 @@ export function GoalApprovalCard() {
     for (const [goalId, edits] of Object.entries(editingGoals)) {
       if (Object.keys(edits).length > 0) {
         try {
-          await updateGoal(goalId, edits);
+          await endpoints.goals.update(goalId, edits);
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Failed to update goal';
           toast({ title: 'Error', description: message, variant: 'destructive' });
@@ -98,11 +97,7 @@ export function GoalApprovalCard() {
     }
 
     try {
-      await updateStatus.mutateAsync({
-        sheetId,
-        status: 'approved',
-        approvedBy: profile.id,
-      });
+      await updateStatus.mutateAsync({ sheetId, status: 'approved' });
       if (detail) {
         notifyGoalApproved(detail.employee.full_name, profile.full_name, detail.cycleLabel);
       }

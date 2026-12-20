@@ -108,12 +108,17 @@ export function Dashboard() {
     if (sheet) {
       if (sheet.approved_at) events.push({ text: `Goals approved${sheet.approved_by ? ' by manager' : ''}`, time: sheet.approved_at });
       if (sheet.submitted_at) events.push({ text: 'Goals submitted', time: sheet.submitted_at });
-      if (sheet.manager_comment && sheet.status === 'returned') events.push({ text: 'Goals returned for rework', time: sheet.created_at });
+      if (sheet.manager_comment && sheet.status === 'returned' && sheet.created_at) {
+        events.push({ text: 'Goals returned for rework', time: sheet.created_at });
+      }
     }
     if (achievements?.length) {
-      const sorted = [...achievements].sort((a, b) => new Date(b.submitted_at ?? b.created_at).getTime() - new Date(a.submitted_at ?? a.created_at).getTime());
+      const when = (a: typeof achievements[number]) => a.submitted_at ?? a.created_at ?? '';
+      const sorted = [...achievements]
+        .filter((a) => when(a))
+        .sort((a, b) => new Date(when(b)).getTime() - new Date(when(a)).getTime());
       sorted.slice(0, 2).forEach((ach) => {
-        events.push({ text: `${ach.quarter} achievement saved`, time: ach.submitted_at ?? ach.created_at });
+        events.push({ text: `${ach.quarter} achievement saved`, time: when(ach) });
       });
     }
     return events.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime()).slice(0, 4);

@@ -19,8 +19,8 @@ public class ReportController {
     }
 
     @GetMapping("/rows")
-    public List<ReportService.ReportRow> rows(@RequestParam UUID cycleId) {
-        return reports.rows(security.requireUser(), cycleId, false);
+    public List<ReportService.GoalReportRow> rows(@RequestParam UUID cycleId) {
+        return reports.goalRows(security.requireUser(), cycleId);
     }
 
     /** Same data with a placeholder row per quarter for goals that have no check-in yet. */

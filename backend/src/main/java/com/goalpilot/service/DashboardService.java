@@ -39,7 +39,7 @@ public class DashboardService {
 
     public record TeamSheet(UUID id, UUID employeeId, String employeeName, String department, String email,
                             UUID cycleId, String status, String submittedAt, String approvedAt,
-                            String managerComment, int goalCount, int totalWeightage) {}
+                            String managerComment, String lockedAt, int goalCount, int totalWeightage) {}
 
     public record TeamSummary(UUID employeeId, String fullName, String department, String quarter,
                               int achievementsSubmitted, int totalGoals, Integer avgScore) {}
@@ -63,7 +63,7 @@ public class DashboardService {
         List<GoalSheet> cycleSheets = sheets.findByCycleIdWithEmployee(cycleId);
         int submitted = (int) cycleSheets.stream().filter(s -> s.getStatus() == GoalStatus.submitted).count();
         int approved = (int) cycleSheets.stream()
-                .filter(s -> s.getStatus() == GoalStatus.approved || s.getStatus() == GoalStatus.locked).count();
+                .filter(s -> s.getStatus() == GoalStatus.approved).count();
         int pending = (int) cycleSheets.stream()
                 .filter(s -> s.getStatus() == GoalStatus.draft || s.getStatus() == GoalStatus.returned).count();
         return new OrgStats(employees.size(), submitted, approved, pending);
@@ -75,14 +75,9 @@ public class DashboardService {
         List<UUID> employeeIds = visibleEmployeeIds(actor);
         if (employeeIds.isEmpty()) return new CheckinCompletion(quarter.name(), 0, 0, 0);
 
-        Set<UUID> submitted = new HashSet<>();
-        for (UUID employeeId : employeeIds) {
-            if (achievements.countSubmittedForEmployee(employeeId, quarter, cycleId) > 0) {
-                submitted.add(employeeId);
-            }
-        }
-        int pct = employeeIds.isEmpty() ? 0 : Math.round(submitted.size() * 100f / employeeIds.size());
-        return new CheckinCompletion(quarter.name(), submitted.size(), employeeIds.size(), pct);
+        int submitted = achievements.findEmployeesWithSubmitted(employeeIds, quarter, cycleId).size();
+        int pct = Math.round(submitted * 100f / employeeIds.size());
+        return new CheckinCompletion(quarter.name(), submitted, employeeIds.size(), pct);
     }
 
     @Transactional(readOnly = true)
@@ -93,19 +88,28 @@ public class DashboardService {
 
         List<GoalSheet> cycleSheets = sheets.findByEmployeeIdInAndStatusIn(employeeIds,
                 List.of(GoalStatus.draft, GoalStatus.submitted, GoalStatus.approved,
-                        GoalStatus.returned, GoalStatus.locked));
+                        GoalStatus.returned)).stream()
+                .filter(sheet -> sheet.getCycle().getId().equals(cycleId))
+                .toList();
+        if (cycleSheets.isEmpty()) return List.of();
+
+        // One grouped query for all sheets instead of one goals query per sheet.
+        Map<UUID, int[]> perSheet = new HashMap<>();
+        for (Object[] row : goals.summarizeBySheetIds(
+                cycleSheets.stream().map(GoalSheet::getId).toList())) {
+            perSheet.put((UUID) row[0],
+                    new int[]{((Number) row[1]).intValue(), ((Number) row[2]).intValue()});
+        }
+
         List<TeamSheet> result = new ArrayList<>();
         for (GoalSheet sheet : cycleSheets) {
-            if (!sheet.getCycle().getId().equals(cycleId)) continue;
-            List<Goal> sheetGoals = goals.findBySheetIdOrderBySortOrder(sheet.getId());
-            int weightage = sheetGoals.stream().map(Goal::getWeightage)
-                    .filter(Objects::nonNull)
-                    .mapToInt(BigDecimal::intValue).sum();
+            int[] summary = perSheet.getOrDefault(sheet.getId(), new int[]{0, 0});
             result.add(new TeamSheet(sheet.getId(), sheet.getEmployee().getId(),
                     sheet.getEmployee().getFullName(), sheet.getEmployee().getDepartment(),
                     sheet.getEmployee().getEmail(), sheet.getCycle().getId(), sheet.getStatus().name(),
                     instant(sheet.getSubmittedAt()), instant(sheet.getApprovedAt()),
-                    sheet.getManagerComment(), sheetGoals.size(), weightage));
+                    sheet.getManagerComment(), instant(sheet.getLockedAt()),
+                    summary[0], summary[1]));
         }
         result.sort(Comparator.comparing(TeamSheet::submittedAt,
                 Comparator.nullsLast(Comparator.reverseOrder())));

@@ -1,24 +1,37 @@
 import { api } from '@/lib/api';
+import type { GoalSheet, Quarter } from '@/types';
 import type {
-  Achievement,
-  CheckinComment,
-  Cycle,
-  Goal,
-  GoalSheet,
-  Profile,
-  Quarter,
-  ThrustArea,
-  UserRole,
-  CheckinStatus,
-} from '@/types';
+  ApiAchievement,
+  ApiAuditLog,
+  ApiCheckinCompletion,
+  ApiCheckinDetail,
+  ApiComment,
+  ApiCycle,
+  ApiDepartmentSummary,
+  ApiEscalationRule,
+  ApiGoal,
+  ApiGoalSheet,
+  ApiOrgStats,
+  ApiProfile,
+  ApiTeamSheet,
+  ApiTeamSummary,
+  ApiThrustArea,
+  GoalReportRow,
+  ReportRow,
+} from '@/lib/api-types';
+import {
+  toAchievement,
+  toApiGoalRow,
+  toComment,
+  toCycle,
+  toGoal,
+  toGoalSheet,
+  toProfile,
+  toThrustArea,
+} from '@/lib/mappers';
 
-/**
- * Typed endpoints for the Spring Boot API plus the camelCase -> snake_case mapping.
- *
- * The API speaks camelCase (Java records), while the existing React code is built on the
- * Supabase-shaped snake_case models in types/index.ts. Mapping here, at the single data
- * boundary, keeps every page and hook untouched: only this module knows both shapes.
- */
+export type { GoalWithThrustArea, GoalSheetWithEmployee } from '@/lib/mappers';
+export { isNotFound } from '@/lib/api';
 
 export interface EscalationRule {
   id: string;
@@ -72,185 +85,6 @@ export interface ManagerEffectiveness {
   total: number;
 }
 
-interface ApiProfile {
-  id: string;
-  fullName: string;
-  email: string;
-  role: UserRole;
-  department: string | null;
-  managerId: string | null;
-  managerName: string | null;
-}
-
-interface ApiCycle {
-  id: string;
-  year: number;
-  label: string;
-  goalSettingOpens: string;
-  q1Opens: string;
-  q2Opens: string;
-  q3Opens: string;
-  q4Opens: string;
-  isActive: boolean;
-}
-
-interface ApiThrustArea {
-  id: string;
-  name: string;
-  cycleId: string;
-}
-
-interface ApiGoal {
-  id: string;
-  sheetId: string;
-  thrustAreaId: string | null;
-  thrustAreaName: string | null;
-  title: string;
-  description: string | null;
-  uomType: Goal['uom_type'];
-  targetValue: number | null;
-  targetDate: string | null;
-  weightage: number;
-  isShared: boolean;
-  sharedParentId: string | null;
-  isReadonlyTitle: boolean;
-  sortOrder: number;
-}
-
-interface ApiGoalSheet {
-  id: string;
-  employeeId: string;
-  employeeName: string;
-  department: string | null;
-  cycleId: string;
-  status: GoalSheet['status'];
-  submittedAt: string | null;
-  approvedAt: string | null;
-  approvedBy: string | null;
-  managerComment: string | null;
-  lockedAt: string | null;
-  createdAt: string;
-}
-
-interface ApiAchievement {
-  id: string;
-  goalId: string;
-  quarter: Quarter;
-  cycleId: string | null;
-  actualValue: number | null;
-  actualDate: string | null;
-  status: Achievement['status'];
-  score: number | null;
-  employeeNote: string | null;
-  submittedAt: string | null;
-}
-
-interface ApiComment {
-  id: string;
-  achievementId: string;
-  managerId: string;
-  managerName: string;
-  comment: string;
-  createdAt: string;
-}
-
-// ---------------------------------------------------------------- mappers
-
-const toProfile = (p: ApiProfile): Profile => ({
-  id: p.id,
-  full_name: p.fullName,
-  email: p.email,
-  role: p.role,
-  department: p.department,
-  manager_id: p.managerId,
-  created_at: '',
-});
-
-const toCycle = (c: ApiCycle): Cycle => ({
-  id: c.id,
-  year: c.year,
-  label: c.label,
-  goal_setting_opens: c.goalSettingOpens,
-  q1_opens: c.q1Opens,
-  q2_opens: c.q2Opens,
-  q3_opens: c.q3Opens,
-  q4_opens: c.q4Opens,
-  is_active: c.isActive,
-  created_at: '',
-});
-
-const toThrustArea = (t: ApiThrustArea): ThrustArea => ({
-  id: t.id,
-  name: t.name,
-  cycle_id: t.cycleId,
-  created_at: '',
-});
-
-/** Sheets goals carry the joined thrust-area name that the UI renders. */
-export type GoalWithThrustArea = Goal & { thrust_areas: { name: string } | null };
-
-const toGoal = (g: ApiGoal): GoalWithThrustArea => ({
-  id: g.id,
-  sheet_id: g.sheetId,
-  thrust_area_id: g.thrustAreaId,
-  title: g.title,
-  description: g.description,
-  uom_type: g.uomType,
-  target_value: g.targetValue,
-  target_date: g.targetDate,
-  weightage: g.weightage,
-  is_shared: g.isShared,
-  shared_parent_id: g.sharedParentId,
-  is_readonly_title: g.isReadonlyTitle,
-  sort_order: g.sortOrder,
-  created_at: '',
-  thrust_areas: g.thrustAreaName ? { name: g.thrustAreaName } : null,
-});
-
-/** Sheets carry the joined employee name/department the UI renders. */
-export type GoalSheetWithEmployee = GoalSheet & {
-  employee_name: string;
-  department: string | null;
-};
-
-const toGoalSheet = (s: ApiGoalSheet): GoalSheetWithEmployee => ({
-  id: s.id,
-  employee_id: s.employeeId,
-  cycle_id: s.cycleId,
-  status: s.status,
-  submitted_at: s.submittedAt,
-  approved_at: s.approvedAt,
-  approved_by: s.approvedBy,
-  manager_comment: s.managerComment,
-  locked_at: s.lockedAt,
-  created_at: s.createdAt,
-  employee_name: s.employeeName,
-  department: s.department,
-});
-
-const toAchievement = (a: ApiAchievement): Achievement => ({
-  id: a.id,
-  goal_id: a.goalId,
-  quarter: a.quarter,
-  cycle_id: a.cycleId,
-  actual_value: a.actualValue,
-  actual_date: a.actualDate,
-  status: a.status,
-  score: a.score,
-  employee_note: a.employeeNote,
-  submitted_at: a.submittedAt,
-  created_at: '',
-});
-
-const toComment = (c: ApiComment): CheckinComment & { manager_name: string } => ({
-  id: c.id,
-  achievement_id: c.achievementId,
-  manager_id: c.managerId,
-  comment: c.comment,
-  created_at: c.createdAt,
-  manager_name: c.managerName,
-});
-
 function query(params: Record<string, string | undefined>): string {
   const entries = Object.entries(params).filter(([, v]) => v !== undefined) as [string, string][];
   return entries.length ? `?${new URLSearchParams(entries).toString()}` : '';
@@ -273,9 +107,15 @@ export const endpoints = {
   profiles: {
     list: async () => (await api.get<ApiProfile[]>('/api/profiles')).map(toProfile),
     employees: async () => (await api.get<ApiProfile[]>('/api/profiles/employees')).map(toProfile),
+    reports: async () => (await api.get<ApiProfile[]>('/api/profiles/reports')).map(toProfile),
     managers: async () => (await api.get<ApiProfile[]>('/api/profiles/managers')).map(toProfile),
     update: async (id: string, patch: Record<string, unknown>) =>
-      toProfile(await api.patch<ApiProfile>(`/api/profiles/${id}`, patch)),
+      toProfile(await api.patch<ApiProfile>(`/api/profiles/${id}`, {
+        fullName: patch.fullName ?? patch.full_name,
+        department: patch.department,
+        role: patch.role,
+        managerId: patch.managerId ?? patch.manager_id,
+      })),
     assignDepartment: async (department: string | null) =>
       api.post<void>('/api/profiles/departments/assign', { department }),
     removeDepartment: async (department: string) =>
@@ -306,8 +146,8 @@ export const endpoints = {
       (await api.get<ApiGoalSheet[]>('/api/goal-sheets/approval-queue')).map(toGoalSheet),
     forCycle: async (cycleId: string) =>
       (await api.get<ApiGoalSheet[]>(`/api/goal-sheets/cycle/${cycleId}`)).map(toGoalSheet),
-    upsert: async (employeeId: string, cycleId: string, status?: string) =>
-      toGoalSheet(await api.post<ApiGoalSheet>('/api/goal-sheets', { employeeId, cycleId, status })),
+    upsert: async (employeeId: string, cycleId: string) =>
+      toGoalSheet(await api.post<ApiGoalSheet>('/api/goal-sheets', { employeeId, cycleId })),
     submit: async (id: string) => toGoalSheet(await api.post<ApiGoalSheet>(`/api/goal-sheets/${id}/submit`)),
     approve: async (id: string) => toGoalSheet(await api.post<ApiGoalSheet>(`/api/goal-sheets/${id}/approve`)),
     returnForRework: async (id: string, comment: string) =>
@@ -319,11 +159,18 @@ export const endpoints = {
     forSheet: async (sheetId: string) =>
       (await api.get<ApiGoal[]>(`/api/goals/sheet/${sheetId}`)).map(toGoal),
     create: async (row: Record<string, unknown>) =>
-      toGoal(await api.post<ApiGoal>('/api/goals', row)),
+      toGoal(await api.post<ApiGoal>('/api/goals', toApiGoalRow(row))),
+    bulkCreate: async (rows: Array<Record<string, unknown>>) =>
+      (await api.post<ApiGoal[]>('/api/goals/bulk', rows.map(toApiGoalRow))).map(toGoal),
     replace: async (sheetId: string, rows: Array<Record<string, unknown>>) =>
-      (await api.put<ApiGoal[]>(`/api/goals/sheet/${sheetId}`, rows)).map(toGoal),
+      (await api.put<ApiGoal[]>(`/api/goals/sheet/${sheetId}`, rows.map(toApiGoalRow))).map(toGoal),
     update: async (id: string, patch: Record<string, unknown>) =>
-      toGoal(await api.patch<ApiGoal>(`/api/goals/${id}`, patch)),
+      toGoal(await api.patch<ApiGoal>(`/api/goals/${id}`, {
+        title: patch.title,
+        description: patch.description,
+        weightage: patch.weightage,
+        sortOrder: patch.sort_order ?? patch.sortOrder,
+      })),
     remove: (id: string) => api.delete<void>(`/api/goals/${id}`),
   },
 
@@ -334,7 +181,14 @@ export const endpoints = {
       )).map(toAchievement),
     upsert: async (goalId: string, quarter: Quarter, cycleId: string, body: Record<string, unknown>) =>
       toAchievement(await api.put<ApiAchievement>(
-        `/api/achievements/goal/${goalId}${query({ quarter, cycleId })}`, body,
+        `/api/achievements/goal/${goalId}${query({ quarter, cycleId })}`,
+        {
+          actualValue: body.actualValue ?? body.actual_value,
+          actualDate: body.actualDate ?? body.actual_date,
+          status: body.status,
+          score: body.score,
+          employeeNote: body.employeeNote ?? body.employee_note,
+        },
       )),
     comments: async (achievementId: string) =>
       (await api.get<ApiComment[]>(`/api/achievements/${achievementId}/comments`)).map(toComment),
@@ -429,6 +283,7 @@ export const endpoints = {
         submitted_at: s.submittedAt,
         approved_at: s.approvedAt,
         manager_comment: s.managerComment,
+        locked_at: s.lockedAt,
         goal_count: s.goalCount,
         total_weightage: s.totalWeightage,
       })),
@@ -484,32 +339,9 @@ export const endpoints = {
     },
   },
   reports: {
-    /** Pivoted per goal: one row with q1..q4 actual/score columns. */
-    goalRows: async (cycleId: string) => {
-      const flat = await api.get<ReportRow[]>(`/api/reports/rows${query({ cycleId })}`);
-      const byGoal = new Map<string, Record<string, string | number | null>>();
-      for (const row of flat) {
-        const key = `${row.employee}|${row.goalTitle}`;
-        let target = byGoal.get(key);
-        if (!target) {
-          target = {
-            employee: row.employee,
-            department: row.department,
-            goalTitle: row.goalTitle,
-            thrustArea: row.thrustArea,
-            uomType: row.uomType,
-            target: row.target,
-            q1Actual: '—', q2Actual: '—', q3Actual: '—', q4Actual: '—',
-            q1Score: null, q2Score: null, q3Score: null, q4Score: null,
-          };
-          byGoal.set(key, target);
-        }
-        const prefix = row.quarter.toLowerCase();
-        target[`${prefix}Actual`] = row.actual;
-        target[`${prefix}Score`] = row.score;
-      }
-      return [...byGoal.values()];
-    },
+    /** Already pivoted server-side (ReportService.GoalReportRow). */
+    goalRows: (cycleId: string) =>
+      api.get<GoalReportRow[]>(`/api/reports/rows${query({ cycleId })}`),
     /** Flat check-in rows (one per goal/quarter). */
     checkinRows: async (cycleId: string) =>
       (await api.get<ReportRow[]>(`/api/reports/checkin-rows${query({ cycleId })}`)).map((r) => ({
@@ -528,111 +360,11 @@ export const endpoints = {
   },
 };
 
-interface ApiEscalationRule {
-  id: string;
-  ruleType: string;
-  thresholdDays: number;
-  isActive: boolean;
-}
-
 // ---- wire shapes from the dashboard endpoints
 
-interface ReportRow {
-  employee: string;
-  department: string;
-  manager: string;
-  goalTitle: string;
-  thrustArea: string;
-  uomType: string;
-  target: string;
-  quarter: string;
-  actual: string;
-  score: number | null;
-  status: string;
-}
+export type { GoalReportRow } from '@/lib/api-types';
 
-interface ApiAuditLog {
-  id: string;
-  actorId: string | null;
-  actorName: string | null;
-  entityType: string;
-  entityId: string;
-  action: string;
-  beforeState: unknown;
-  afterState: unknown;
-  createdAt: string;
-}
 
-interface ApiCheckinDetail {
-  employeeId: string;
-  employeeName: string;
-  department: string | null;
-  sheetId: string;
-  sheetStatus: GoalSheet['status'];
-  goals: Array<{
-    id: string;
-    title: string;
-    uomType: Goal['uom_type'];
-    targetValue: string | null;
-    targetDate: string | null;
-    weightage: number;
-    achievement: {
-      id: string;
-      goalId: string;
-      quarter: string;
-      status: CheckinStatus;
-      score: number | null;
-      actualValue: number | null;
-      actualDate: string | null;
-    } | null;
-  }>;
-}
-
-interface ApiOrgStats {
-  totalEmployees: number;
-  goalsSubmitted: number;
-  goalsApproved: number;
-  goalsPending: number;
-}
-
-interface ApiCheckinCompletion {
-  quarter: string;
-  submittedCount: number;
-  totalEmployees: number;
-  completionPct: number;
-}
-
-interface ApiTeamSheet {
-  id: string;
-  employeeId: string;
-  employeeName: string;
-  department: string | null;
-  email: string;
-  cycleId: string;
-  status: GoalSheet['status'];
-  submittedAt: string | null;
-  approvedAt: string | null;
-  managerComment: string | null;
-  goalCount: number;
-  totalWeightage: number;
-}
-
-interface ApiTeamSummary {
-  employeeId: string;
-  fullName: string;
-  department: string | null;
-  quarter: Quarter;
-  achievementsSubmitted: number;
-  totalGoals: number;
-  avgScore: number | null;
-}
-
-interface ApiDepartmentSummary {
-  department: string;
-  employeeCount: number;
-  avgScore: number | null;
-  checkinPct: number;
-}
 
 // ---- normalised shapes the React views consume
 
@@ -661,6 +393,7 @@ export interface TeamSheet {
   submitted_at: string | null;
   approved_at: string | null;
   manager_comment: string | null;
+  locked_at: string | null;
   goal_count: number;
   total_weightage: number;
 }
